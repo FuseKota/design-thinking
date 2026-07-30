@@ -1,121 +1,115 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
+/**
+ * AI-Defined Cabin デモの統合層。
+ *
+ * ここが持つ状態は「音を有効化したか」と「音声の可用性」の2つだけ。
+ * ビート進行は useCabinState、画面表示は CabinState からの導出で、
+ * このファイルは配線しかしない（CLAUDE.md §2 の単一状態モデル）。
+ *
+ * 進行はキーボードのみ（→ / ← / 1–7 / r）。タイマーは一切使わない。
+ */
+
+import { useCallback, useEffect, useState } from 'react'
+import type { CSSProperties, ReactElement } from 'react'
+import { useCabinState } from './hooks/useCabinState.ts'
+import { TASKS } from './lib/tasks.ts'
+import type { AudioStatus } from './lib/cabinState.ts'
+import { TripHeader } from './components/TripHeader.tsx'
+import { TaskPanel } from './components/TaskPanel.tsx'
+import { CabinScene } from './components/CabinScene.tsx'
+import { PresenterPanel } from './components/PresenterPanel.tsx'
 import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+type CssVars = CSSProperties & Record<`--${string}`, string>
+
+function App(): ReactElement {
+  const { state, goNext, goPrev, goToBeat } = useCabinState()
+  const [audioEnabled, setAudioEnabled] = useState(false)
+  const [audioStatus, setAudioStatus] = useState<AudioStatus>('idle')
+
+  const handleEnableAudio = useCallback(() => {
+    setAudioEnabled(true)
+  }, [])
+
+  const handleAudioStatusChange = useCallback((status: AudioStatus) => {
+    setAudioStatus(status)
+  }, [])
+
+  /*
+    最初のキー入力で音を解禁する。
+
+    2つの失敗モードを同時に消すための配線である。
+    1. 発表者パネルを `h` で隠すと「音を有効化」ボタンも消えるため、
+       「投影前に隠す → 本番開始 → 音が出ないことに気づく」の時点で
+       キーボードからの復旧手段が無くなる
+    2. ブラウザの自動再生ポリシー。keydown はユーザー操作（user activation）
+       として扱われるので、この経路なら resume() が通る
+
+    進行キー（→）を1回押すだけで解禁されるので、発表者は何も意識しなくてよい。
+  */
+  useEffect(() => {
+    if (audioEnabled) return
+
+    function handleFirstKey(event: KeyboardEvent) {
+      if (event.repeat) return
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      setAudioEnabled(true)
+    }
+
+    window.addEventListener('keydown', handleFirstKey)
+    return () => {
+      window.removeEventListener('keydown', handleFirstKey)
+    }
+  }, [audioEnabled])
+
+  const { light } = state
+
+  // 照明の色を1本の CSS 変数にして配下すべてに配る。
+  // 各モダリティはこれを color-mix で使うだけで、互いを参照しない。
+  const shellStyle: CssVars = {
+    '--cabin-light': `hsl(${String(light.hue)} ${String(light.saturation)}% ${String(light.luminance)}%)`,
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <div
+      className={`cabin-shell${state.listVisible ? '' : ' cabin-shell--climax'}`}
+      style={shellStyle}
+    >
+      <TripHeader
+        remainingMinutes={state.remainingMinutes}
+        driveMode={state.driveMode}
+        cabinTempC={state.cabinTempC}
+      />
 
-      <div className="ticks"></div>
+      <main className="cabin-shell__main">
+        <TaskPanel
+          tasks={TASKS}
+          statuses={state.taskStatuses}
+          listVisible={state.listVisible}
+        />
+        <CabinScene
+          light={state.light}
+          audio={state.audio}
+          haptics={state.haptics}
+          windows={state.windows}
+          beatId={state.beatId}
+          recoveryMode={state.recoveryMode}
+          audioEnabled={audioEnabled}
+          onAudioStatusChange={handleAudioStatusChange}
+        />
+      </main>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      <PresenterPanel
+        beatId={state.beatId}
+        beatTitle={state.beatTitle}
+        doableCount={state.doableIds.length}
+        workableMinutes={state.workableMinutes}
+        audioStatus={audioStatus}
+        onNext={goNext}
+        onPrev={goPrev}
+        onGoTo={goToBeat}
+        onEnableAudio={handleEnableAudio}
+      />
+    </div>
   )
 }
 

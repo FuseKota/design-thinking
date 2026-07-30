@@ -61,41 +61,48 @@ Claude Code 基盤とビルド環境を整え、いつでも実装に入れる�
 
 ---
 
-## Phase 2 — キャビン状態モデルと骨格 ⬜
+## Phase 2 — キャビン状態モデルと骨格 ✅
 
-7/31 14:30–15:00。**単一のキャビン状態モデル**を作り、画面の枠とシーン切替を通す。ここを先に固めると Phase 3 を並列化できる。
+7/31 14:30–15:00。**単一のキャビン状態モデル**を作り、画面の枠とシーン切替を通す。ここを先に固めると Phase 3 を並列化できる。仕様は `docs/design/demo-requirements.md`。
 
-- [ ] `src/lib/cabinState.ts` — キャビン状態の型（照明色・音・振動強度・温度・現在シーン）と遷移関数
-- [ ] `src/hooks/useCabinState.ts` — 状態の購読・更新フック
-- [ ] `src/scenes/` — 寸劇の場面を宣言的に定義（各場面が目標のキャビン状態を持つ）
-- [ ] `src/App.tsx` — キャビン表示エリア＋発表者用操作パネルのレイアウト
-- [ ] 操作パネルからシーンを切り替えると画面表示が変わることを確認
+- [x] `src/lib/tasks.ts` — 動画フレームの11タスク（`TaskId` リテラル union・種別 duty/joy・所要分・数値 `deadlineDays`）
+- [x] `src/lib/cabinState.ts` — **全型定義の単一の源**＋`deriveCabinState`（純関数）
+- [x] `src/lib/taskSelector.ts` — 出し分けロジック（作業可能時間 = 残り時間 − 20分、期限が近い順、**上限3件は done + doable のスレートに掛ける**）＋ DEV 自己検査
+- [x] `src/hooks/useCabinState.ts` — `beatIndex` state ＋ キーボード購読 ＋ `useMemo` 導出。**タイマーゼロ**
+- [x] `src/scenes/beats.ts` — 7ビートの宣言データ（`doneTaskIds` は累積の明示列挙なので直接ジャンプ・巻き戻しが壊れない）＋ **`BEATS` を実測する DEV 自己検査**
+- [x] `src/App.tsx` — 3段レイアウト（ヘッダ / TODOパネル + キャビン情景 / 発表者パネル）
+- [x] ビートを送るとタスクの提示件数と残り時間が変わることを確認（25分→1件、40分→スレート3件）
 
-**Exit**: シーンを切り替えると画面が目に見えて変わる。`npm run lint && npm run build` が緑。各モダリティは状態を読むだけで、互いに直接依存していない。
+**Exit**: ✅ 達成。`code-reviewer` が headless Chrome（1024×768）で7ビート通し＋210遷移を実測し、全ビートで11行・縦溢れ0px・例外0件・`AudioContext` 1個・keydown リスナ2個（積み増しなし）を確認。ビート7で `listVisible === false`。`npm run lint && npm run build` 緑。モダリティ間の相互 import は0件。
 
 ---
 
 ## Phase 3 — 五感モダリティの実装 🔀 ⬜
 
-7/31 15:00–15:40。**a–d は別ファイルなので並列実行可**（`frontend-dev` を複数並列、スコープ分離で直接編集）。共通の状態モデルを変える必要が出たら、そこだけ逐次にする。
+7/31 15:00–15:40。**a・b が必須、c・d は任意**。別ファイルなので並列実行可（`frontend-dev` を複数並列、スコープ分離で直接編集）。共通の状態モデルを変える必要が出たら、そこだけ逐次にする。
 
-### Phase 3a — 音 🔀
-- [ ] `src/components/CabinAudio.tsx` — HTML5 Audio / Web Audio でシーンに応じた音を再生
-- [ ] SUNO / AIVA で生成した音源を配置し、生成プロンプトを `docs/design/` に記録
-- [ ] **音が出せない環境のフォールバック**（波形・音量インジケータ等の視覚表現）
+### Phase 3a — 音（必須）🔀
+- [x] `src/components/CabinAudio.tsx` — **Web Audio の合成音のみ**（音源ファイル・外部取得ゼロ）。cue 5種 × bed 4種
+- [x] **字幕は `CabinScene` が描画**（`CabinAudio` から独立させたので、音が完全に落ちても車の声は消えない）
+- [x] SUNO / AIVA は不使用 → 出典記録が必要な資産をそもそも作らない解法にした
+- [x] 自動再生ブロック時に例外を投げない。`AudioContext` 未対応・`resume()` 拒否・`state !== 'running'` をすべて `blocked` / `unsupported` として発表者パネルに表示
+- [x] **最初のキー入力で音を解禁**（`h` でパネルを隠しても復旧できる／自動再生ポリシーも同時に回避）
+- [ ] ⚠️ **実際の発音が未確認。** 特にビート3・5の完了音が**ファンファーレに聞こえないか**を耳で確認する（派手なら `CUE_TONES.complete` の `peak` を下げる）。`road` / `jam` の低域がノートPCのスピーカーで聞こえるかも要確認（聞こえなければ `BEDS` の `lowpassHz` を上げる）
 
-### Phase 3b — 光 🔀
-- [ ] `src/components/CabinLighting.tsx` — CSS アニメーションでアンビエント照明を表現
-- [ ] 色だけに依存しない（明るさ・動き・ラベルでも状態が分かる）
+### Phase 3b — 光（必須）🔀
+- [x] `src/components/CabinLighting.tsx` — `LightState` を CSS カスタムプロパティに流すだけの層
+- [x] 焦り（寒色・速い明滅）→ 回復（暖色・**吸4秒/吐6秒の非対称呼吸**）。キーフレームのピークを 40% に置いて実現
+- [x] 色だけに依存しない（明度・明滅周期・`moodLabel` の3重表現）。**最速でも 1400ms = 0.71Hz**（`MIN_PULSE_MS` も 1400 に上げてガードにした）
+- [x] `pulseMs` 単調増加・`pulseDepth` 単調減少を確認（ビート4の逆行を解消）
 
-### Phase 3c — 振動 🔀
-- [ ] `src/components/CabinHaptics.tsx` — Vibration API（対応環境のみ）
-- [ ] **非対応環境のフォールバック必須**（画面の揺れ・パルス表示）。API 未対応で例外を投げないこと
+### Phase 3c — 振動（任意）🔀
+- [x] `src/components/CabinHaptics.tsx` — `'vibrate' in navigator` を確認してから呼ぶ
+- [x] 非対応環境のフォールバック（画面のパルス表示）。ビート7の呼吸は光と同周期・同非対称に統一
 
-### Phase 3d — 映像 🔀
-- [ ] `src/components/CabinVisual.tsx` — 車窓・キャビン内の情景表現（画像 / Canvas / CSS）
+### Phase 3d — 映像（任意）🔀
+- [x] `src/components/CabinVisual.tsx` — 車窓の流れ（渋滞で停止）。周期は `WindowState.streakPeriodMs` から受ける
 
-**Exit**: 4モダリティのうち**最低2つ**が実際のブラウザで動作し、音・振動が使えない環境でも意味が視覚的に伝わる。`npm run lint && npm run build` が緑。`kansei-ux-reviewer` のレビューを1周通している。
+**Exit**: 🟡 **光は達成、音はコード完成だが発音未確認。** `npm run lint && npm run build` 緑。`kansei-ux-reviewer` のレビューを1周通し、Critical 1件・High 6件を反映済み（語法「できます」→「手放せます」の統一、ビート6の預かりを位置で表現、ビート4の光の逆行解消、呼吸の非対称化、周期の統一、琥珀をクライマックスに限定）。**残るのは実機での耳と目の確認だけ。**
 
 ---
 

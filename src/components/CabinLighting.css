@@ -1,0 +1,90 @@
+.cabin-lighting {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.cabin-lighting__glow {
+  position: absolute;
+  inset: -20%;
+  background: radial-gradient(
+    circle at 50% 62%,
+    color-mix(in oklab, var(--cabin-light) 88%, transparent) 0%,
+    color-mix(in oklab, var(--cabin-light) 32%, transparent) 42%,
+    transparent 72%
+  );
+  /*
+    opacity はキーフレーム側で完全に指定する（0% / 40% / 100%）。
+    ここで基準値を書いても animation 実行中は常にキーフレームが勝ち、
+    prefers-reduced-motion 分岐でも後方の宣言に上書きされるため、到達しない。
+
+    will-change も付けない。opacity / transform の animation は宣言時点で
+    自動的に合成に載るし、恒久指定は該当要素を発表中ずっと合成レイヤとして
+    確保し続ける（会場PCが内蔵GPUでプロジェクタにミラーリングする状況で
+    無条件にコストを払うことになる）。
+  */
+  animation: cabin-breathe var(--light-pulse-ms, 2000ms) ease-in-out infinite;
+}
+
+/* 天井側の帯。明度差でも状態が分かるようにする（色依存の回避） */
+.cabin-lighting__rim {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 34%;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--cabin-light) 62%, transparent),
+    transparent
+  );
+  opacity: 0.8;
+}
+
+/*
+  吸4秒・吐6秒の非対称呼吸。
+
+  ピークを 50% ではなく **40%** に置くのが要点。周期 10000ms のとき
+  0→40% が 4秒（吸う）、40%→100% が 6秒（吐く）になる。
+  対称キーフレーム（50%）だと 5秒/5秒になり、
+  「なぜ4秒と6秒なのか」に画面が答えられない。
+  呼気を長くする非対称性が、この数値の生理学的な意味そのものである。
+*/
+@keyframes cabin-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: calc(0.5 - var(--light-pulse-depth, 0.2) * 0.25);
+  }
+  40% {
+    transform: scale(1.06);
+    opacity: calc(0.6 + var(--light-pulse-depth, 0.2) * 0.4);
+  }
+}
+
+/* 回復モードは最も広く・最もゆっくり（吸4秒 + 吐6秒 = 10000ms 周期） */
+.cabin-lighting--recovery .cabin-lighting__glow {
+  inset: -30%;
+}
+
+.cabin-lighting--recovery .cabin-lighting__rim {
+  height: 46%;
+  opacity: 0.6;
+}
+
+/* 落ち着かない状態は明滅の振幅が大きく、帯が締まって見える */
+.cabin-lighting--restless .cabin-lighting__rim {
+  height: 24%;
+  opacity: 1;
+}
+
+/*
+  発表 PC の OS 設定が「視差を減らす」だと明滅が止まる。
+  静止した色と明度、および CabinScene の moodLabel で意味が通るようにしてある。
+*/
+@media (prefers-reduced-motion: reduce) {
+  .cabin-lighting__glow {
+    animation: none;
+    opacity: 0.62;
+    transform: none;
+  }
+}

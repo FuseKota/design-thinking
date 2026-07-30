@@ -1,0 +1,282 @@
+/*
+ * TripHeader — 残り時間 / 走行状態 / 室温の帯。
+ *
+ * 色は currentColor から color-mix で作る。App 側が明るい配色でも暗い配色でも
+ * 追随し、キャビン照明の色調を邪魔しない。デザイン値は --th-* に集約する。
+ */
+
+.trip-header {
+  --th-surface: color-mix(in oklab, currentColor 6%, transparent);
+  --th-line: color-mix(in oklab, currentColor 20%, transparent);
+  --th-muted: color-mix(in oklab, currentColor 80%, transparent);
+  --th-fill: color-mix(in oklab, currentColor 14%, transparent);
+  --th-outline: color-mix(in oklab, currentColor 55%, transparent);
+  /* **増えた時間**を知らせる暖色。減少時には絶対に使わない
+     （「渋滞は損失ではなく、増えた時間である」＝暖色は増加専用の記号）。
+     色だけに頼らずスケール変化も伴う */
+  --th-accent: #ff9c3d;
+
+  --th-minutes-size: clamp(48px, 7.6vw, 96px);
+  --th-unit-size: clamp(20px, 2.6vw, 34px);
+  --th-label-size: clamp(14px, 1.4vw, 20px);
+  --th-badge-size: clamp(16px, 1.8vw, 24px);
+  --th-temp-size: clamp(13px, 1.2vw, 17px);
+
+  --th-gap: clamp(10px, 2vw, 28px);
+  --th-pad-inline: clamp(12px, 2.4vw, 28px);
+  /* 増加（ビート4のみ）: pop + 暖色グロウ。減少: 明度変化だけを短く */
+  --th-flash-duration: 1.2s;
+  --th-dip-duration: 0.5s;
+  --th-flow-duration: 2.6s;
+
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--th-gap);
+  box-sizing: border-box;
+  padding: 8px var(--th-pad-inline);
+  border-bottom: 1px solid var(--th-line);
+  background: var(--th-surface);
+  text-align: left;
+}
+
+.trip-header p {
+  margin: 0;
+}
+
+/* ---- 残り時間 ---------------------------------------------------------- */
+
+.trip-header__trip {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5ch;
+  min-width: 0;
+}
+
+.trip-header__label {
+  flex: none;
+  font-size: var(--th-label-size);
+  letter-spacing: 0.04em;
+  color: var(--th-muted);
+}
+
+/* 既定は無演出。初回マウントと据え置き（25→25 / 8→8）はここに留まる。
+   演出は data-shift で明示的に足す。 */
+.trip-header__value {
+  position: relative;
+  /* 負の z-index のグローが帯の背景に潜り込まないよう、ここで重ね順を閉じる */
+  isolation: isolate;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.08ch;
+  transform-origin: left center;
+}
+
+.trip-header__value::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -12% -10%;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at center, var(--th-accent), transparent 72%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---- 増加（このデモではビート4「渋滞で20分増えた」だけ） ---------------- */
+/* 7ビート中ここだけが暖色で光る。「増えた時間」を絵で立てる唯一の瞬間。 */
+.trip-header__value[data-shift='up'] {
+  animation: trip-header-pop var(--th-flash-duration) cubic-bezier(0.2, 0.9, 0.2, 1)
+    1 both;
+}
+
+.trip-header__value[data-shift='up']::after {
+  animation: trip-header-glow var(--th-flash-duration) ease-out 1 both;
+}
+
+/* ---- 減少（25→20 / 40→12 / 12→8） ------------------------------------- */
+/* scale なし・暖色なし。値が差し替わったことだけを短い明度の沈みで伝える。
+   祝祭に読める要素を持たせない。 */
+.trip-header__value[data-shift='down'] {
+  animation: trip-header-dip var(--th-dip-duration) ease-out 1 both;
+}
+
+.trip-header__minutes {
+  font-size: var(--th-minutes-size);
+  font-weight: 600;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.trip-header__unit {
+  font-size: var(--th-unit-size);
+  font-weight: 500;
+}
+
+@keyframes trip-header-pop {
+  0% {
+    transform: scale(1);
+  }
+  16% {
+    transform: scale(1.07);
+  }
+  46% {
+    transform: scale(0.995);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes trip-header-glow {
+  0% {
+    opacity: 0;
+  }
+  14% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* 減少時。transform に触らないので pop と混ざらない。明滅ではなく1回の沈み。 */
+@keyframes trip-header-dip {
+  0% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* ---- 走行状態バッジ ---------------------------------------------------- */
+
+.trip-header__badge {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-size: var(--th-badge-size);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.trip-header__flow {
+  display: inline-flex;
+  align-items: center;
+}
+
+.trip-header__flow span {
+  display: block;
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+/* moving: 塗りのピル・バーは間隔が広く流れる */
+.trip-header[data-drive-mode='moving'] .trip-header__badge {
+  border: 2px solid transparent;
+  background: var(--th-fill);
+}
+
+.trip-header[data-drive-mode='moving'] .trip-header__flow {
+  gap: 7px;
+}
+
+.trip-header[data-drive-mode='moving'] .trip-header__flow span {
+  animation: trip-header-flow var(--th-flow-duration) linear infinite;
+}
+
+.trip-header[data-drive-mode='moving'] .trip-header__flow span:nth-child(2) {
+  animation-delay: calc(var(--th-flow-duration) / -3);
+}
+
+.trip-header[data-drive-mode='moving'] .trip-header__flow span:nth-child(3) {
+  animation-delay: calc(var(--th-flow-duration) / -1.5);
+}
+
+/* jam: 破線の輪郭・バーは詰まって止まる（テキスト＋形＋動きの3重表現） */
+.trip-header[data-drive-mode='jam'] .trip-header__badge {
+  border: 2px dashed var(--th-outline);
+  background: transparent;
+}
+
+.trip-header[data-drive-mode='jam'] .trip-header__flow {
+  gap: 2px;
+}
+
+.trip-header[data-drive-mode='jam'] .trip-header__flow span {
+  height: 12px;
+}
+
+@keyframes trip-header-flow {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* ---- 室温 -------------------------------------------------------------- */
+
+.trip-header__temp {
+  justify-self: end;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5ch;
+  font-size: var(--th-temp-size);
+  color: var(--th-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.trip-header__temp-label {
+  font-size: 0.85em;
+  letter-spacing: 0.08em;
+}
+
+/* ---- 環境対応 ---------------------------------------------------------- */
+
+/* プロジェクタが 1024x768 に落とされても 11 行が入るよう帯を薄くする。
+   最低 48px は維持する。 */
+@media (max-height: 820px) {
+  .trip-header {
+    --th-minutes-size: clamp(48px, 6.2vw, 72px);
+    --th-unit-size: clamp(18px, 2.2vw, 26px);
+    padding-block: 6px;
+  }
+}
+
+@media (max-width: 720px) {
+  .trip-header {
+    grid-template-columns: 1fr auto;
+    row-gap: 4px;
+  }
+
+  .trip-header__badge {
+    justify-self: end;
+  }
+
+  .trip-header__temp {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+/* data-shift 付きのセレクタ（0,2,0）に勝たせるため !important を使う。
+   静止しても残り時間の数値そのものは読めるので意味は通る。 */
+@media (prefers-reduced-motion: reduce) {
+  .trip-header__value,
+  .trip-header__value::after,
+  .trip-header[data-drive-mode='moving'] .trip-header__flow span {
+    animation: none !important;
+  }
+}

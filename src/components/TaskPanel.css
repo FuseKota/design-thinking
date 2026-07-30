@@ -1,0 +1,442 @@
+/*
+ * TaskPanel — ビフォー（11件の圧）とクライマックス（完全な消失）を担うスタイル。
+ *
+ * 設計方針
+ * - **行数11を常に保つ。** 沈める・預かるは opacity と transform だけで、行を消さない。
+ * - **色だけに意味を載せない。** 4状態は 形（□ / ☑）・打ち消し線・テキストラベル・
+ *   枠線・**位置**・不透明度で区別する。グレースケールにしても判別できる。
+ * - **暖色はこのパネルでは .task-panel__glow（ビート7）専用。** doable / done を
+ *   暖色でハイライトすると、寒色照明のビート2で画面上いちばん暖かいものが
+ *   タスクの枠線になり、「暖色＝回復」の記号を作業に先取りされる。
+ * - **会場後方から読めるのは「動きと位置」。** 不透明度の小差と 9px の文字は読めない。
+ *   ビート5→6 の「預かる」は translateX で舞台に立たせる。
+ * - **コントラストを計算できるようにする。** 行の背景は不透明色に固定し、
+ *   パネル面も 92% のスクリム（`--tp-surface`）にして親の色に振られないようにした。
+ *   これにより「沈んだ行のコントラスト比」が親の配色に依らず約 5.9:1 に決まる。
+ * - **アニメーションは transform / opacity だけ。** 色・影は瞬時に切り替える
+ *   （レイアウトも per-frame の再ペイントも起こさない → 60fps を維持する）。
+ * - **点滅・明滅はしない。** 光は CabinScene の責務。
+ *
+ * 寸法は 1024x768（プロジェクタが 4:3 に落とされる事故を想定）で
+ * 11 行が縦スクロールなしに収まる値にしてある。実測の内訳はファイル末尾のコメント。
+ */
+
+.task-panel {
+  /* ---- 寸法トークン -------------------------------------------------- */
+  /* vh 基準にしてあるので、画面が低いほど自動で詰まる（=行数11が最優先） */
+  --tp-gap: clamp(3px, 0.5vh, 6px);
+  --tp-pad: clamp(6px, 1vh, 12px);
+  --tp-row-pad-y: clamp(3px, 0.5vh, 7px);
+  --tp-row-pad-x: clamp(7px, 1.1vh, 14px);
+  --tp-label-size: clamp(13px, 1.85vh, 19px);
+  --tp-meta-size: clamp(9.5px, 1.25vh, 13px);
+  --tp-radius: 10px;
+  --tp-row-radius: 6px;
+
+  /* ---- 色トークン ---------------------------------------------------- */
+  /* 92% のスクリム。キャビン照明の色をわずかに透かしつつ、
+     コントラスト計算が親の配色に依存しないようにする狙い。 */
+  --tp-surface: #0f0c14eb;
+  --tp-row-bg: #2b2534;
+  --tp-row-line: #453d52;
+  --tp-doable-bg: #332c40;
+  --tp-label: #f2eef7;
+  /* done は行ごと 0.55 に沈むので、ラベル色は逆に持ち上げてある
+     （投影で「読めない」まで落とすと行数11が数えられなくなる）。実測 4.34:1。 */
+  --tp-label-done: #e0d9ec;
+  --tp-meta: #c3bccd;
+  /* チェックボックスは沈んだ行（0.62）でも非テキストの 3:1 を満たす明るさにしてある。
+     「11件すべて未チェック」が動画フレームからの発見なので、□ が11個並ぶことは
+     弱めるべきでない情報。--tp-box-deferred が少し明るいのは 0.40 の分の補正。 */
+  --tp-box: #b0a6bd;
+  --tp-box-done: #e8e1f2;
+  --tp-box-deferred: #eee9f6;
+  /* ⚠️ このパネルに琥珀（暖色）を置かない。
+     暖色は「回復」の記号であり、このデモではクライマックス（ビート7）の
+     .task-panel__glow だけが使ってよい。以前は doable のリング・done の打ち消し線・
+     done の ☑ が琥珀だったため、ビート2の寒色照明（hue 205）のなかで
+     **最も暖かい要素がタスクの枠線**になり、「暖色＝回復」の記号を作業の
+     ハイライトに先に使ってしまっていた。doable / done は中性色で立てる。 */
+  --tp-focus: #ded7ea;
+  --tp-strike: #d0c8de;
+  --tp-chip-doable-bg: #453b5c;
+  --tp-chip-doable-fg: #efeaf7;
+  --tp-chip-deferred-bg: #191524;
+  /* 行を 0.40 まで沈めた分、チップ文字だけは持ち上げてある。
+     「車が預かりました」は deferred の一次表現（色に依存しない情報）なので、
+     行全体が退いても読めるところに置いておく。実測 3.23:1。 */
+  --tp-chip-deferred-fg: #ece7f5;
+
+  /* ---- 不透明度トークン ---------------------------------------------- */
+  /* --tp-op-sunk は「薄くするが消さない」ための値（ビート2の pending に掛かる）。
+     0.2 のような値にすると、プロジェクタで飛んでビート2の時点で「空いた」ように
+     見えてしまい、ビート7の落差が半減する。0.62 でコントラスト約 5.9:1 を確保。
+     **3:1 以上の要件はこの sunk（ビート2）に掛かる要件**で、deferred には掛からない。
+
+     --tp-op-done は 0.8 から下げてある。0.8 だと done 3件がパネル内で最も目立ち、
+     ビート6（8件が deferred で沈む）のパネルが「片付けた3件の表彰台」になって
+     しまう。字幕は「あとはお預かりします」なのに絵は達成の誇示、という
+     クライマックス直前で最悪の1コマを避けるため、done も後退させる。
+
+     --tp-op-deferred は 0.55 から下げてある。0.55 だとビート5→6 の変化が
+     sunk 0.62 との差 0.07 しかなく、会場後方から「何も起きていない」ように見えた。
+     0.40 にして差を 0.22 にし、さらに .task-row--deferred に translateX を足して
+     **不透明度ではなく位置で**「降ろした」を読ませる。 */
+  --tp-op-pending: 0.92;
+  --tp-op-sunk: 0.62;
+  --tp-op-done: 0.55;
+  --tp-op-deferred: 0.4;
+
+  /* ---- 時間トークン -------------------------------------------------- */
+  --tp-move: 480ms;
+  --tp-dissolve: 1500ms;
+  --tp-glow-fade: 1900ms;
+  --tp-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 0;
+  /* 高さが決まっていれば 11 行で使い切る。決まっていなければ内容なりに伸びる */
+  min-height: 0;
+  height: 100%;
+  /* 収まらない場合でもスクロールバーを出さない（行高・文字サイズ側で吸収する） */
+  overflow: hidden;
+  /* 親（キャビン照明）の色を塞がない。白い穴を空けない */
+  background: transparent;
+  text-align: left;
+  font-family:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Hiragino Sans',
+    'Noto Sans JP', sans-serif;
+}
+
+/* ---- 暖色のグロウ ---------------------------------------------------- */
+/* 常に敷いてある。リストが消えた瞬間に前へ出て、空いた領域を暖色で満たす。
+   親から暖色が来る前提だが、来なくてもこの層だけで暖色になる。 */
+.task-panel__glow {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: var(--tp-radius);
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse at 50% 44%,
+      rgba(255, 186, 112, 0.3),
+      rgba(255, 152, 80, 0.12) 52%,
+      rgba(255, 140, 70, 0) 80%
+    ),
+    linear-gradient(180deg, rgba(255, 176, 96, 0.17), rgba(255, 138, 72, 0.12));
+  opacity: 0.4;
+  transition: opacity var(--tp-glow-fade) var(--tp-ease);
+}
+
+.task-panel[data-list-visible='false'] .task-panel__glow {
+  opacity: 1;
+}
+
+/* ---- パネル面（ここが丸ごと消えるのがクライマックス） ---------------- */
+/* アンマウントせず opacity だけを落とすので、レイアウトは一切跳ねない。
+   visibility は遷移後に切り替えて、消えた後の行を支援技術から外す。 */
+.task-panel__body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: var(--tp-pad);
+  border-radius: var(--tp-radius);
+  background: var(--tp-surface);
+  color: var(--tp-label);
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity var(--tp-dissolve) cubic-bezier(0.33, 0, 0.2, 1),
+    visibility 0s linear 0s;
+  will-change: opacity;
+}
+
+.task-panel[data-list-visible='false'] .task-panel__body {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--tp-dissolve) cubic-bezier(0.33, 0, 0.2, 1),
+    visibility 0s linear var(--tp-dissolve);
+}
+
+/* ---- リスト ---------------------------------------------------------- */
+/* minmax(0, 1fr) にしてあるのが要点。
+   高さが足りないときトラックが縮むだけで、**行が溢れて消えることがない**。
+   行数11を保つことがこのデモの前提なので、行の脱落より詰まりを選ぶ。 */
+.task-panel__list {
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: var(--tp-gap);
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- 行 -------------------------------------------------------------- */
+.task-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 2px;
+  box-sizing: border-box;
+  padding: var(--tp-row-pad-y) var(--tp-row-pad-x);
+  /* 会場後方から文字が読めなくても「行が多い」と分かるための境界線。
+     背景（--tp-row-bg）とパネル面の明度差 ΔL* ≒ 12 に加えて枠線を持たせている。 */
+  border: 1px solid var(--tp-row-line);
+  border-radius: var(--tp-row-radius);
+  background: var(--tp-row-bg);
+  color: var(--tp-label);
+  opacity: var(--tp-op-pending);
+  transform: translateY(0);
+  transition:
+    opacity var(--tp-move) ease,
+    transform var(--tp-move) var(--tp-ease);
+  /*
+    will-change は付けない。11行 × 恒久指定だと、その全てが発表中ずっと
+    合成レイヤとして確保され続ける（会場PCが内蔵GPUでプロジェクタに
+    ミラーリングする状況で無条件にコストを払う）。
+    opacity / transform の transition は宣言時点で自動的に合成に載るので、
+    ビート遷移の1回きりの変化に対して払う価値がない。
+    クライマックスの 1500ms フェード（.task-panel__body）だけは残してある。
+  */
+}
+
+/* doable の枠線＋浮き上がりのグロウ。opacity だけで出入りさせる。
+   リングは中性色（--tp-focus）。ここを暖色にすると、寒色照明のビート2で
+   画面上いちばん暖かいものがタスクの枠線になってしまう。 */
+.task-row::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--tp-focus);
+  border-radius: calc(var(--tp-row-radius) + 2px);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.5),
+    0 0 0 3px rgba(222, 215, 234, 0.14);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--tp-move) ease;
+}
+
+/* ---- 状態 1: pending（灰色・マークなし） ----------------------------- */
+/* ビート1は全件 pending なので沈めない（11行の圧を最大にする）。
+   1件でも pending を抜けた＝車が絞り込んだ後だけ沈める。 */
+.task-panel__list[data-focused='true'] .task-row--pending {
+  opacity: var(--tp-op-sunk);
+}
+
+/* ---- 状態 2: doable（枠線 + 浮き上がり + テキストラベル） ------------ */
+.task-row--doable {
+  opacity: 1;
+  transform: translateY(-2px);
+  background: var(--tp-doable-bg);
+}
+
+.task-row--doable::after {
+  opacity: 1;
+}
+
+/* ---- 状態 3: done（☑ + 打ち消し線） -------------------------------- */
+/* done は「静かに後退した」状態として描く。誇示させない（要件「完了演出を静かに」）。
+   判別は ☑ の形 + 打ち消し線という形の情報で担保しているので、
+   明度も色も落として構わない。 */
+.task-row--done {
+  opacity: var(--tp-op-done);
+}
+
+.task-row--done .task-row__label {
+  color: var(--tp-label-done);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--tp-strike);
+}
+
+.task-row--done .task-row__box {
+  color: var(--tp-box-done);
+}
+
+/* ---- 状態 4: deferred（「車が預かりました」+ 後退） ------------------ */
+/* **位置で読ませる。** 9px のチップと不透明度の小差は会場後方から読めないので、
+   左へ 8px ずらし、わずかに縮めて「彼女の手元から降りた」を作る。
+   transform は既に --tp-move（480ms）でトランジション済みなので追加コストはゼロ。
+   transform はレイアウトに影響しないため、ビート6と7の bodyRect は同一のまま
+   （クライマックスでレイアウトが跳ねない）。
+   scale の原点は既定の中央。左端の移動量は 8 - 幅の 0.75% ≒ 4.6px で、
+   パネルの内側パディング（1024x768 で 7.68px）に収まるので overflow に食われない。 */
+.task-row--deferred {
+  opacity: var(--tp-op-deferred);
+  transform: translateX(-8px) scale(0.985);
+}
+
+.task-row--deferred .task-row__box {
+  color: var(--tp-box-deferred);
+}
+
+/* ---- 行の中身 -------------------------------------------------------- */
+.task-row__box {
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  width: calc(var(--tp-label-size) * 1.15);
+  height: calc(var(--tp-label-size) * 1.15);
+  color: var(--tp-box);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.task-row__label {
+  grid-column: 2;
+  min-width: 0;
+  font-size: var(--tp-label-size);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: 0.005em;
+  /* 折り返すと行高が変わって11行の予算が崩れるので1行に固定する。
+     ellipsis は最後の保険（1024px 幅でも最長ラベルは収まる）。 */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-row__meta {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--tp-meta-size);
+  line-height: 1.2;
+  color: var(--tp-meta);
+  white-space: nowrap;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-row__chip {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.task-row--doable .task-row__chip {
+  background: var(--tp-chip-doable-bg);
+  color: var(--tp-chip-doable-fg);
+}
+
+.task-row--deferred .task-row__chip {
+  background: var(--tp-chip-deferred-bg);
+  color: var(--tp-chip-deferred-fg);
+}
+
+.task-row__sep {
+  opacity: 0.6;
+}
+
+/* スクリーンリーダー専用 */
+.task-row__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- 環境対応 -------------------------------------------------------- */
+
+/* 1024px 幅（プロジェクタ想定）ではパネルが狭くなるので、
+   最長ラベル "3 unfinished movie / series in Netflix" が省略されないよう1段落とす。 */
+@media (max-width: 1100px) {
+  .task-panel {
+    --tp-label-size: clamp(12px, 1.7vh, 16px);
+    --tp-meta-size: clamp(9px, 1.15vh, 12px);
+    --tp-row-pad-x: clamp(6px, 0.9vh, 11px);
+  }
+}
+
+/* 静止させても4状態が判別できる（形・打ち消し線・テキスト・枠線・不透明度・位置が残る）。
+   doable の translateY と deferred の translateX / scale は「動き」ではなく
+   静的なオフセットなので残す（transition だけを止める）。 */
+@media (prefers-reduced-motion: reduce) {
+  .task-panel__glow,
+  .task-panel__body,
+  .task-panel[data-list-visible='false'] .task-panel__body,
+  .task-row,
+  .task-row::after {
+    transition: none !important;
+  }
+}
+
+/*
+ * ---- 1024x768 での高さ内訳（クランプを 768px 高で評価した値） ----------
+ *
+ * max-width: 1100px が効くので --tp-label-size = clamp(12, 13.06, 16) = 13.06px
+ *                              --tp-meta-size  = clamp(9,   8.83, 12) = 9.00px
+ *                              --tp-gap        = clamp(3,   3.84,  6) = 3.84px
+ *                              --tp-pad        = clamp(6,   7.68, 12) = 7.68px
+ *                              --tp-row-pad-y  = clamp(3,   3.84,  7) = 3.84px
+ *
+ *   1行 = ラベル行 13.06 x 1.15 = 15.02
+ *       + 行間 2.00
+ *       + メタ行  9.00 x 1.20   = 10.80
+ *       + 上下パディング 3.84 x 2 = 7.68
+ *       + 上下ボーダー   1 x 2    = 2.00
+ *       = 37.50px
+ *
+ *   11行 = 37.50 x 11              = 412.5
+ *        + 行間ギャップ 3.84 x 10  =  38.4
+ *        + パネル内パディング 7.68 x 2 = 15.4
+ *        = 466.3px
+ *
+ *   **headless Chrome（1024x768・DPR 1）での実測: panelH（.task-panel__body）
+ *   522.83px / 1行 42.66px / 行ピッチ 46.48px / 最下行の下にパネル下パディング
+ *   7.68px**。行は minmax(0, 1fr) なので余りは 11 トラックに配られ、
+ *   documentElement は scrollHeight = clientHeight = 768（**縦スクロールなし**）。
+ *   1024x600 まで落としても 11 行・スクロールなしで収まることを実測済み
+ *   （panelH 355px）。※ TripHeader / PresenterPanel の高さは他ファイル側の
+ *   変更で動くので、panelH の絶対値ではなく「スクロールが出ないこと」を見る。
+ *
+ * ---- コントラスト比（1024x768 / 1024x600 の computed style と α 合成の実測値） --
+ *   ビート1（全件 pending・沈んでいない、op 0.92）
+ *     ラベル 11.26:1 / メタ 7.07:1 / 空チェックボックス 5.65:1
+ *   ビート2（1件 doable / 10件が沈む）
+ *     doable ラベル 11.65:1 / doable チップ「いま手放せます」 8.75:1 / □ 5.74:1
+ *     **沈んだ行のラベル 5.91:1**  ← 要件の 3:1 を大きく超える（op 0.62）
+ *     沈んだ行のメタ 3.97:1 / 沈んだ行のチェックボックス 3.30:1
+ *   ビート3–6（done、op 0.55 に後退させた後）
+ *     done ラベル 4.26:1 / done の☑ 4.52:1 / done のメタ 3.39:1
+ *   ビート6（8件 deferred、op 0.40 + translateX(-8px) scale(0.985)）
+ *     deferred ラベル 3.17:1 / チップ「車が預かりました」 3.23:1 / □ 3.09:1
+ *     deferred のメタ（期限・所要）は 2.35:1 まで落ちる。**ここは意図的**で、
+ *     ビート6の情報を担うのは 9px の文字ではなく位置の移動。状態は
+ *     位置・不透明度・チップ文字・スクリーンリーダー用テキストで多重化してある。
+ *
+ *   ビート5→6 の変化量（会場後方から読める大きさか）
+ *     8件の左端 27.47 → 22.75px（-4.72）/ 幅 437.47 → 430.91px（-6.56）/
+ *     不透明度 0.62 → 0.40（Δ0.22。修正前は 0.62→0.55 の Δ0.07 しかなかった）。
+ *     左端 22.75px は .task-panel__body の左端 19.80px の内側なので overflow に
+ *     食われない。transform はレイアウトに影響しないので **ビート6と7の
+ *     bodyRect は完全に同一**（19.80 / 105.48 / 452.81 / 522.83）。
+ *
+ *   スクリムが 92% 不透明なので、親の配色が白でも黒でも上記はほぼ動かない。
+ */

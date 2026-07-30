@@ -1,0 +1,69 @@
+/*
+  振動の視覚代替。PC では navigator.vibrate が無いので、実質こちらが本体になる。
+  光の明滅とは別のリズム・別の位置に出し、独立したモダリティだと分かるようにする。
+*/
+.cabin-haptics {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 2;
+  height: 4px;
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--shell-fg) 70%, transparent);
+  transform-origin: center;
+  opacity: 0;
+}
+
+.cabin-haptics--tick {
+  animation: haptic-tick 420ms ease-out 1;
+}
+
+.cabin-haptics--double {
+  animation: haptic-tick 420ms ease-out 2;
+}
+
+/*
+  ビート7の呼吸だけは光と同じ周期・同じ非対称性に揃える（10000ms・40% でピーク）。
+
+  単発の tick / double では「光とは別のリズム」にすることでモダリティの
+  識別性が上がるが、**回復の場面では逆に働く**。静けさを見せる画面で
+  互いに素な周期が同時に走ると、位相がずれ続けてうなりのように見える。
+  回復ではモダリティは一致すべき。
+*/
+.cabin-haptics--breathe {
+  animation: haptic-breathe 10000ms ease-in-out infinite;
+}
+
+@keyframes haptic-tick {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.2);
+  }
+  35% {
+    opacity: 0.9;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
+/* 光と同じく 40% でピーク＝吸4秒・吐6秒 */
+@keyframes haptic-breathe {
+  0%,
+  100% {
+    opacity: 0.14;
+    transform: scaleX(0.5);
+  }
+  40% {
+    opacity: 0.5;
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cabin-haptics {
+    animation: none;
+    opacity: 0.3;
+  }
+}

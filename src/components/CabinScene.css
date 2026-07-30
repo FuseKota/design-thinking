@@ -1,0 +1,70 @@
+.cabin-scene {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 1rem;
+  min-height: 0;
+  padding: 1.25rem;
+  overflow: hidden;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--cabin-light) 16%, var(--shell-ink));
+  transition: background 900ms ease;
+}
+
+.cabin-scene--recovery {
+  background: color-mix(in oklab, var(--cabin-light) 34%, var(--shell-ink));
+}
+
+/*
+  車窓の速度はここで指定しない。
+  かつて `.cabin-scene--recovery .cabin-visual__streak` で上書きしていたが、
+  他コンポーネントが所有するクラスに手を伸ばすと、CabinVisual 側がクラス名を変えた
+  瞬間に型チェックも lint も通ったままこの上書きだけが無効化される。
+  加えて車窓が照明ムード由来の値で制御され、`windows` だけを読むという契約を迂回する。
+  いまは WindowState.streakPeriodMs に載せてあり、CabinVisual が自分の CSS で消費する。
+*/
+
+/* 字幕に主役を譲る。色非依存の冗長表現として必要なので消さない */
+.cabin-scene--recovery .cabin-scene__mood {
+  opacity: 0.55;
+}
+
+.cabin-scene__mood {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  color: color-mix(in oklab, var(--shell-fg) 72%, transparent);
+}
+
+/* 字幕。会場後方から読める大きさを最優先する */
+.cabin-scene__caption {
+  position: relative;
+  z-index: 2;
+  min-height: 4.5rem;
+}
+
+.cabin-scene__caption-text {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  border-left: 5px solid color-mix(in oklab, var(--cabin-light) 70%, white);
+  background: rgb(0 0 0 / 0.5);
+  color: #fff;
+  font-size: clamp(1.15rem, 1.9vw, 1.7rem);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+@media (max-height: 820px) {
+  .cabin-scene__caption-text {
+    font-size: clamp(1.05rem, 1.6vw, 1.4rem);
+    padding: 0.7rem 0.9rem;
+  }
+
+  .cabin-scene__caption {
+    min-height: 3.8rem;
+  }
+}

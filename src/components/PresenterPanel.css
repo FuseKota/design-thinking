@@ -1,0 +1,262 @@
+/*
+ * PresenterPanel — 発表者用の操作パネル。
+ *
+ * 舞台の作品面ではなく「操作卓」に見えるよう、破線の境界と寒色のアクセントで
+ * キャビン側（暖色）と語彙を分けている。デザイン値は --pp-* に集約する。
+ */
+
+.presenter-panel {
+  --pp-surface: color-mix(in oklab, currentColor 7%, transparent);
+  --pp-line: color-mix(in oklab, currentColor 26%, transparent);
+  --pp-muted: color-mix(in oklab, currentColor 78%, transparent);
+  --pp-btn-bg: color-mix(in oklab, currentColor 12%, transparent);
+  --pp-btn-bg-hover: color-mix(in oklab, currentColor 20%, transparent);
+  /* 操作系だと分かる寒色。キャビン演出の暖色とは混ぜない。
+     白文字を載せてコントラスト 4.6:1 を満たす濃さにしてある */
+  --pp-accent: #1f6feb;
+  --pp-warn: #f59e0b;
+
+  --pp-radius: 10px;
+  --pp-gap: 10px;
+  --pp-font: 15px;
+  --pp-metric-size: 26px;
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--pp-gap);
+  box-sizing: border-box;
+  padding: 10px clamp(10px, 1.8vw, 20px);
+  border-top: 2px dashed var(--pp-line);
+  background: var(--pp-surface);
+  font-size: var(--pp-font);
+  line-height: 1.3;
+  text-align: left;
+}
+
+.presenter-panel p {
+  margin: 0;
+}
+
+.presenter-panel__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.presenter-panel__row--metrics {
+  gap: 8px 20px;
+}
+
+/* ---- 現在のビート ------------------------------------------------------ */
+
+.presenter-panel__beat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-inline-end: auto;
+}
+
+.presenter-panel__beat-no {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--pp-accent);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.presenter-panel__beat-title {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+/* ---- ボタン ------------------------------------------------------------ */
+
+.presenter-panel__btn {
+  box-sizing: border-box;
+  border: 1px solid var(--pp-line);
+  border-radius: var(--pp-radius);
+  background: var(--pp-btn-bg);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.presenter-panel__btn:hover {
+  background: var(--pp-btn-bg-hover);
+}
+
+.presenter-panel__btn:focus-visible {
+  outline: 3px solid var(--pp-accent);
+  outline-offset: 2px;
+}
+
+.presenter-panel__nav {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.presenter-panel__btn--nav {
+  min-width: 92px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 17px;
+}
+
+.presenter-panel__jumps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.presenter-panel__btn--jump {
+  width: 44px;
+  min-height: 44px;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 現在のビートは色に加えて太字・枠線でも区別する */
+.presenter-panel__btn--jump[aria-current='step'] {
+  border-color: var(--pp-accent);
+  background: var(--pp-accent);
+  color: #fff;
+  font-weight: 800;
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--pp-accent) 35%, transparent);
+}
+
+.presenter-panel__btn--audio {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+/* ---- 実測値 ------------------------------------------------------------ */
+
+.presenter-panel__metric,
+.presenter-panel__audio {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.presenter-panel__metric-label {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--pp-muted);
+  text-transform: uppercase;
+}
+
+.presenter-panel__metric-value {
+  font-size: var(--pp-metric-size);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.presenter-panel__metric-value--sub {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.presenter-panel__metric-unit {
+  font-size: 13px;
+  color: var(--pp-muted);
+}
+
+/* 仕様の数値が壊れたことに気づくための唯一の窓なので、枠で目立たせる */
+.presenter-panel__metric--watch {
+  padding: 2px 10px;
+  border: 1px solid var(--pp-line);
+  border-radius: var(--pp-radius);
+  background: var(--pp-btn-bg);
+}
+
+/* ---- 音声の状態 -------------------------------------------------------- */
+
+.presenter-panel__audio-state {
+  font-weight: 600;
+}
+
+/* 文字色は継承色のまま（明配色でも暗配色でもコントラストが落ちない）。
+   注意喚起は波線という形で足す。色だけの表現にしない。 */
+.presenter-panel__audio[data-audio-status='blocked'] .presenter-panel__audio-state,
+.presenter-panel__audio[data-audio-status='idle'] .presenter-panel__audio-state {
+  font-weight: 700;
+  text-decoration: underline wavy var(--pp-warn);
+  text-underline-offset: 3px;
+}
+
+.presenter-panel__hint {
+  margin-inline-start: auto;
+  font-size: 12px;
+  color: var(--pp-muted);
+}
+
+/* ---- h キーで隠した状態 ------------------------------------------------ */
+
+.presenter-panel--hidden {
+  display: block;
+  height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.presenter-panel__reveal {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.presenter-panel__reveal:focus-visible {
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
+  z-index: 10;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 8px 14px;
+  clip-path: none;
+  overflow: visible;
+  border-radius: var(--pp-radius);
+  background: var(--pp-accent);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  outline: 3px solid var(--pp-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  .presenter-panel__beat {
+    margin-inline-end: 0;
+    flex: 1 1 100%;
+  }
+
+  .presenter-panel__hint {
+    margin-inline-start: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .presenter-panel__btn {
+    transition: none;
+  }
+}
