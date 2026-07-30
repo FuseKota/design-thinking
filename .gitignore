@@ -1,0 +1,35 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Secrets（CLAUDE.md §8: 絶対にコミットしない）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 講義スライド原典（第三者著作物・計7.3MB のバイナリ）。ローカルには残す。
+# リポジトリに含めたい場合はこの2行を削除する。
+docs/slides/*.pdf
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
