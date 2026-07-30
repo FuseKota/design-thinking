@@ -39,7 +39,7 @@ Claude Code 基盤とビルド環境を整え、いつでも実装に入れる�
 - [x] Vite 8 + React 19 + TypeScript 6 のスキャフォールド、`npm install` 完了
 - [x] 講義スライド PDF と要約を `docs/` へ整理（`docs/slides/` は第三者著作物・ビルド対象外）
 - [x] Claude Code 基盤の生成（`CLAUDE.md` / `AGENTS.md` / `.claude/agents/` / `.claude/commands/` / `.claude/settings.json`）
-- [ ] `git init` と初回コミット、GitHub private リポジトリ作成
+- [x] `git init` と初回コミット、GitHub private リポジトリ作成（https://github.com/FuseKota/design-thinking ・private ・main）
 - [ ] `npm run dev` をブラウザで開き、初期画面が表示されることを目視確認
 
 **Exit**: `npm run lint && npm run build` が緑。`npm run dev` で初期画面が表示される。初回コミットが済んでいる。
