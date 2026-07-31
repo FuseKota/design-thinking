@@ -1,8 +1,18 @@
 /*
- * TripHeader — 残り時間 / 走行状態 / 室温の帯。
+ * TripHeader — 到着予測 / **約束までの余裕** / 走行状態 / 室温の帯。
  *
  * 色は currentColor から color-mix で作る。App 側が明るい配色でも暗い配色でも
  * 追随し、キャビン照明の色調を邪魔しない。デザイン値は --th-* に集約する。
+ *
+ * ## 主指標は「余裕」
+ * 焦りの源は到着予測そのものではなく **約束に間に合うかどうか** なので、
+ * 余裕のブロックを枠で囲い、数値を最も大きくしてある。
+ *
+ * ## 良い知らせと悪い知らせを描き分ける（v2 から反転）
+ * v2 は「残り時間の増加＝増えた時間」を暖色で祝福していた。v3 は約束に向かう話なので
+ * 意味が逆転する。**data-shift は増減ではなく good / bad** で受け取り、
+ * good（到着予測の短縮・余裕の増加）にだけ pop ＋ 暖色グロウを当てる。
+ * 7ビート中で最も強く光るのは、余裕が -6 → +4 に反転するビート5になる。
  */
 
 .trip-header {
@@ -11,26 +21,31 @@
   --th-muted: color-mix(in oklab, currentColor 80%, transparent);
   --th-fill: color-mix(in oklab, currentColor 14%, transparent);
   --th-outline: color-mix(in oklab, currentColor 55%, transparent);
-  /* **増えた時間**を知らせる暖色。減少時には絶対に使わない
-     （「渋滞は損失ではなく、増えた時間である」＝暖色は増加専用の記号）。
+  /* **好転**を知らせる暖色。悪化時には絶対に使わない（暖色は好転専用の記号）。
      色だけに頼らずスケール変化も伴う */
   --th-accent: #ff9c3d;
+  /* 遅刻。キャビン照明では赤を避けるが、これは情報表示なので使ってよい。
+     ただし色だけに意味を載せないため、ラベルを「約束に遅れます」に切り替える */
+  --th-late: #ff7a66;
+  --th-tight: #ffc46b;
 
-  --th-minutes-size: clamp(48px, 7.6vw, 96px);
-  --th-unit-size: clamp(20px, 2.6vw, 34px);
-  --th-label-size: clamp(14px, 1.4vw, 20px);
-  --th-badge-size: clamp(16px, 1.8vw, 24px);
-  --th-temp-size: clamp(13px, 1.2vw, 17px);
+  --th-minutes-size: clamp(34px, 5vw, 62px);
+  --th-margin-size: clamp(40px, 6vw, 76px);
+  --th-unit-size: clamp(16px, 2vw, 26px);
+  --th-label-size: clamp(13px, 1.3vw, 18px);
+  --th-sub-size: clamp(11px, 1.05vw, 14px);
+  --th-badge-size: clamp(15px, 1.6vw, 21px);
+  --th-temp-size: clamp(12px, 1.1vw, 16px);
 
-  --th-gap: clamp(10px, 2vw, 28px);
-  --th-pad-inline: clamp(12px, 2.4vw, 28px);
-  /* 増加（ビート4のみ）: pop + 暖色グロウ。減少: 明度変化だけを短く */
+  --th-gap: clamp(8px, 1.6vw, 22px);
+  --th-pad-inline: clamp(10px, 2vw, 24px);
+  /* good（短縮・余裕増）: pop + 暖色グロウ。bad: 明度変化だけを短く */
   --th-flash-duration: 1.2s;
   --th-dip-duration: 0.5s;
   --th-flow-duration: 2.6s;
 
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto auto 1fr auto;
   align-items: center;
   gap: var(--th-gap);
   box-sizing: border-box;
@@ -44,7 +59,7 @@
   margin: 0;
 }
 
-/* ---- 残り時間 ---------------------------------------------------------- */
+/* ---- 到着予測 ---------------------------------------------------------- */
 
 .trip-header__trip {
   display: flex;
@@ -60,7 +75,7 @@
   color: var(--th-muted);
 }
 
-/* 既定は無演出。初回マウントと据え置き（25→25 / 8→8）はここに留まる。
+/* 既定は無演出。初回マウントと据え置き（32→32）はここに留まる。
    演出は data-shift で明示的に足す。 */
 .trip-header__value {
   position: relative;
@@ -83,21 +98,18 @@
   pointer-events: none;
 }
 
-/* ---- 増加（このデモではビート4「渋滞で20分増えた」だけ） ---------------- */
-/* 7ビート中ここだけが暖色で光る。「増えた時間」を絵で立てる唯一の瞬間。 */
-.trip-header__value[data-shift='up'] {
+/* good = 到着予測が縮んだ（ビート5の 32 → 18分）。AI のルート再計算が効いた瞬間 */
+.trip-header__value[data-shift='good'] {
   animation: trip-header-pop var(--th-flash-duration) cubic-bezier(0.2, 0.9, 0.2, 1)
     1 both;
 }
 
-.trip-header__value[data-shift='up']::after {
+.trip-header__value[data-shift='good']::after {
   animation: trip-header-glow var(--th-flash-duration) ease-out 1 both;
 }
 
-/* ---- 減少（25→20 / 40→12 / 12→8） ------------------------------------- */
-/* scale なし・暖色なし。値が差し替わったことだけを短い明度の沈みで伝える。
-   祝祭に読める要素を持たせない。 */
-.trip-header__value[data-shift='down'] {
+/* bad = 到着予測が伸びた（ビート2の 25 → 32分）。祝祭に読める要素を持たせない */
+.trip-header__value[data-shift='bad'] {
   animation: trip-header-dip var(--th-dip-duration) ease-out 1 both;
 }
 
@@ -112,6 +124,85 @@
 .trip-header__unit {
   font-size: var(--th-unit-size);
   font-weight: 500;
+}
+
+/* ---- 余裕（主指標） ---------------------------------------------------- */
+
+.trip-header__margin {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.7ch;
+  box-sizing: border-box;
+  padding: 4px 14px;
+  border: 2px solid var(--th-outline);
+  border-radius: 12px;
+  white-space: nowrap;
+}
+
+.trip-header__margin[data-state='late'] {
+  border-color: var(--th-late);
+  color: var(--th-late);
+}
+
+.trip-header__margin[data-state='tight'] {
+  border-color: var(--th-tight);
+}
+
+.trip-header__margin-label {
+  font-size: var(--th-label-size);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.trip-header__margin-value {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.08ch;
+  font-size: var(--th-margin-size);
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  transform-origin: center;
+}
+
+.trip-header__margin-value::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -14% -12%;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at center, var(--th-accent), transparent 72%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 余裕が増えた。ビート5（-6 → +4）で最も強く光る */
+.trip-header__margin-value[data-shift='good'] {
+  animation: trip-header-pop var(--th-flash-duration) cubic-bezier(0.2, 0.9, 0.2, 1)
+    1 both;
+}
+
+.trip-header__margin-value[data-shift='good']::after {
+  animation: trip-header-glow var(--th-flash-duration) ease-out 1 both;
+}
+
+/* 余裕が減った。ビート2（+5 → -4）で遅刻が確定する */
+.trip-header__margin-value[data-shift='bad'] {
+  animation: trip-header-dip var(--th-dip-duration) ease-out 1 both;
+}
+
+.trip-header__margin-unit {
+  font-size: var(--th-unit-size);
+  font-weight: 500;
+}
+
+.trip-header__margin-sub {
+  font-size: var(--th-sub-size);
+  color: var(--th-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 @keyframes trip-header-pop {
@@ -141,7 +232,7 @@
   }
 }
 
-/* 減少時。transform に触らないので pop と混ざらない。明滅ではなく1回の沈み。 */
+/* 悪化時。transform に触らないので pop と混ざらない。明滅ではなく1回の沈み。 */
 @keyframes trip-header-dip {
   0% {
     opacity: 0.55;
@@ -158,7 +249,7 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 16px;
+  padding: 6px 14px;
   border-radius: 999px;
   font-size: var(--th-badge-size);
   font-weight: 600;
@@ -245,20 +336,37 @@
 
 /* ---- 環境対応 ---------------------------------------------------------- */
 
-/* プロジェクタが 1024x768 に落とされても 11 行が入るよう帯を薄くする。
-   最低 48px は維持する。 */
+/* プロジェクタが 1024x768 に落とされてもタスク列が入るよう帯を薄くする */
 @media (max-height: 820px) {
   .trip-header {
-    --th-minutes-size: clamp(48px, 6.2vw, 72px);
-    --th-unit-size: clamp(18px, 2.2vw, 26px);
+    --th-minutes-size: clamp(30px, 4.2vw, 48px);
+    --th-margin-size: clamp(34px, 5vw, 56px);
+    --th-unit-size: clamp(14px, 1.7vw, 20px);
     padding-block: 6px;
   }
 }
 
-@media (max-width: 720px) {
+/* 1100px 以下ではバッジを右に寄せ、余裕ブロックに幅を譲る */
+@media (max-width: 1100px) {
   .trip-header {
-    grid-template-columns: 1fr auto;
+    --th-label-size: clamp(12px, 1.2vw, 15px);
+    --th-badge-size: clamp(13px, 1.4vw, 17px);
+    --th-gap: clamp(6px, 1.2vw, 14px);
+  }
+
+  .trip-header__margin {
+    padding-inline: 10px;
+  }
+}
+
+@media (max-width: 820px) {
+  .trip-header {
+    grid-template-columns: auto 1fr;
     row-gap: 4px;
+  }
+
+  .trip-header__margin {
+    grid-column: 1 / -1;
   }
 
   .trip-header__badge {
@@ -272,10 +380,12 @@
 }
 
 /* data-shift 付きのセレクタ（0,2,0）に勝たせるため !important を使う。
-   静止しても残り時間の数値そのものは読めるので意味は通る。 */
+   静止しても数値そのものは読めるので意味は通る。 */
 @media (prefers-reduced-motion: reduce) {
   .trip-header__value,
   .trip-header__value::after,
+  .trip-header__margin-value,
+  .trip-header__margin-value::after,
   .trip-header[data-drive-mode='moving'] .trip-header__flow span {
     animation: none !important;
   }

@@ -22,16 +22,9 @@
 }
 
 /*
-  ビート7の呼吸だけは光と同じ周期・同じ非対称性に揃える（10000ms・40% でピーク）。
-
-  単発の tick / double では「光とは別のリズム」にすることでモダリティの
-  識別性が上がるが、**回復の場面では逆に働く**。静けさを見せる画面で
-  互いに素な周期が同時に走ると、位相がずれ続けてうなりのように見える。
-  回復ではモダリティは一致すべき。
+  持続する振動は用意しない。**運転者に触覚を出し続けると運転の妨げになる**ので、
+  合図は 420ms の単発（tick）とその2連（double）だけに限る。
 */
-.cabin-haptics--breathe {
-  animation: haptic-breathe 10000ms ease-in-out infinite;
-}
 
 @keyframes haptic-tick {
   0% {
@@ -44,19 +37,6 @@
   }
   100% {
     opacity: 0;
-    transform: scaleX(1);
-  }
-}
-
-/* 光と同じく 40% でピーク＝吸4秒・吐6秒 */
-@keyframes haptic-breathe {
-  0%,
-  100% {
-    opacity: 0.14;
-    transform: scaleX(0.5);
-  }
-  40% {
-    opacity: 0.5;
     transform: scaleX(1);
   }
 }

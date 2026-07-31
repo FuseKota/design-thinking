@@ -1,31 +1,44 @@
 import type { ReactElement } from 'react'
 import type { CabinTask, TaskId } from '../lib/tasks.ts'
+import { OWNER_LABEL } from '../lib/tasks.ts'
 import type { TaskStatus } from '../lib/cabinState.ts'
+import type { Locale, Localized } from '../lib/i18n.ts'
+import { UI, countText, t } from '../lib/i18n.ts'
 import './TaskPanel.css'
 
 /**
  * 行に出す状態テキスト。**色だけに情報を載せないための一次表現**なので、
- * ここを空にしてはいけない（グレースケールでも4状態が判別できることが受入基準）。
- * pending / done はテキストを持たず、□ / ☑ + 打ち消し線で区別する。
+ * ここを空にしてはいけない（グレースケールでも6状態が判別できることが受入基準）。
+ * 完了（`ai-done` / `human-done`）はチップを持たず、☑ と打ち消し線で区別する。
  *
- * ⚠️ doable は「できます」ではなく **「手放せます」**（要件 v2「セリフの語法」）。
- * 「できます」は仕事を勧める言い方で、このデモが最も避けたい
- * 「効率化のデモ」に読まれる。チップはビート2〜6の間ずっと出続け、
- * 画面幅の 44% を占めるパネルの中にあるので、字幕以上に語法が効く。
+ * ⚠️ 語法の要点は `human-later` の **「到着後」**。
+ * 「あとで」「保留」ではなく、**いつやるかが決まっている**ことを出す。
+ * 現地でしかできないという理由は列見出しの注記が担う（行の幅では書き切れない）。
  */
-const CHIP_TEXT: Record<TaskStatus, string> = {
-  pending: '',
-  doable: 'いま手放せます',
-  done: '',
-  deferred: '車が預かりました',
+const EMPTY: Localized = { ja: '', en: '' }
+
+const CHIP_TEXT: Readonly<Record<TaskStatus, Localized>> = {
+  unsorted: EMPTY,
+  'ai-queued': UI.chipAiQueued,
+  'ai-done': EMPTY,
+  'human-now': UI.chipHumanNow,
+  'human-done': EMPTY,
+  'human-later': UI.chipHumanLater,
 }
 
 /** スクリーンリーダー用。チェックボックスは装飾扱いにしてあるのでここで状態を補う */
-const STATE_TEXT: Record<TaskStatus, string> = {
-  pending: '未着手',
-  doable: 'いま手放せます',
-  done: '完了',
-  deferred: '車が預かりました',
+const STATE_TEXT: Readonly<Record<TaskStatus, Localized>> = {
+  unsorted: UI.stateUnsorted,
+  'ai-queued': UI.stateAiQueued,
+  'ai-done': UI.stateAiDone,
+  'human-now': UI.stateHumanNow,
+  'human-done': UI.stateHumanDone,
+  'human-later': UI.stateHumanLater,
+}
+
+/** ☑ を出す状態 */
+function isDone(status: TaskStatus): boolean {
+  return status === 'ai-done' || status === 'human-done'
 }
 
 /**
@@ -50,83 +63,155 @@ function CheckBox({ checked }: { readonly checked: boolean }): ReactElement {
 interface TaskItemProps {
   readonly task: CabinTask
   readonly status: TaskStatus
+  /** 仕分け前は担当名を出さない（**担当が決まっていないことが問題提起**なので） */
+  readonly showOwner: boolean
+  readonly locale: Locale
 }
 
-/**
- * 1行。`kind`（duty / joy）は**意図的に見た目を変えない**。
- * 「楽しみまで負債になっている」ことが動画フレームからの発見であり、
- * Netflix や Instagram が用事と同じ見た目で並んでいること自体が主張だから。
- */
-function TaskItem({ task, status }: TaskItemProps): ReactElement {
-  const chip = CHIP_TEXT[status]
+function TaskItem({
+  task,
+  status,
+  showOwner,
+  locale,
+}: TaskItemProps): ReactElement {
+  const chip = t(CHIP_TEXT[status], locale)
 
   return (
     <li className={`task-row task-row--${status}`}>
-      <CheckBox checked={status === 'done'} />
-      <span className="task-row__label">{task.label}</span>
+      <CheckBox checked={isDone(status)} />
+      <span className="task-row__label">{t(task.label, locale)}</span>
       <span className="task-row__meta">
+        {showOwner ? (
+          <span className="task-row__owner">
+            {t(OWNER_LABEL[task.owner], locale)}
+          </span>
+        ) : null}
         {chip ? <span className="task-row__chip">{chip}</span> : null}
-        <span className="task-row__deadline">{task.deadlineLabel}</span>
-        <span className="task-row__sep" aria-hidden="true">
-          ・
+        <span className="task-row__duration">
+          {t(task.durationLabel, locale)}
         </span>
-        <span className="task-row__minutes">{task.minutes}分</span>
-        <span className="task-row__sr">{STATE_TEXT[status]}</span>
+        <span className="task-row__sr">{t(STATE_TEXT[status], locale)}</span>
       </span>
     </li>
+  )
+}
+
+interface TaskColumnProps {
+  readonly column: 'ai' | 'human'
+  readonly title: Localized
+  readonly note: Localized
+  readonly tasks: readonly CabinTask[]
+  readonly statuses: Readonly<Record<TaskId, TaskStatus>>
+  readonly showOwner: boolean
+  /** 仕分け前の人列は中身が空。支援技術からも外す */
+  readonly hidden: boolean
+  readonly locale: Locale
+}
+
+function TaskColumn(props: TaskColumnProps): ReactElement {
+  const { column, title, note, tasks, statuses, showOwner, hidden, locale } =
+    props
+
+  return (
+    <section
+      className="task-column"
+      data-column={column}
+      aria-hidden={hidden}
+      aria-label={t(title, locale)}
+    >
+      <h3 className="task-column__head">
+        <span className="task-column__title">{t(title, locale)}</span>
+        <span className="task-column__count">
+          {countText(tasks.length, locale)}
+        </span>
+      </h3>
+      <p className="task-column__note">{t(note, locale)}</p>
+      <ul className="task-column__list" role="list">
+        {tasks.map((task) => (
+          <TaskItem
+            key={task.id}
+            task={task}
+            status={statuses[task.id]}
+            showOwner={showOwner}
+            locale={locale}
+          />
+        ))}
+      </ul>
+    </section>
   )
 }
 
 export interface TaskPanelProps {
   readonly tasks: readonly CabinTask[]
   readonly statuses: Readonly<Record<TaskId, TaskStatus>>
-  readonly listVisible: boolean
+  /** false = ビート1〜3。1列のまま（担当が決まっていない） */
+  readonly sorted: boolean
+  /** true = ビート7。人に残った仕事だけを浮かび上がらせる */
+  readonly arrived: boolean
+  readonly locale: Locale
 }
 
 /**
- * TaskPanel — このデモのビフォー / アフターを担う視覚要素。
+ * TaskPanel — このデモの見せ場を担う視覚要素。
  *
- * 背負っている落差は **「11件が画面を埋めた状態 → リストが完全に消えて暖色の空白になる」**。
+ * 背負っている落差は **「10件が1列に積まれた状態 → 2列に割れて、誰がやるかが決まる」**。
  * そのために次の3点を崩さない。
  *
- * 1. **行数11を常に保つ。** ビート2で沈む10件は薄くするだけで消さない
- *    （ここで消すとビート2で既に「空いた」ように見え、ビート7の落差が半減する）。
- * 2. **クライマックスはアンマウントではなく opacity 遷移。** レイアウトが跳ねると
- *    「壊れた」に見える。消えた後は暖色のグロウだけが残る。
- * 3. **件数・達成数・祝祭表示を一切出さない。** 出した瞬間に効率化デモに寄る。
+ * 1. **仕分け前は担当名を出さない。** 「やることが多い」のではなく
+ *    **誰がやるか決まっていないから全部が自分の重さに見える**、が問題提起なので、
+ *    ここで担当が見えていると仕分けの価値が消える。
+ * 2. **1列 → 2列の変化はレイアウトの跳ねとして見せる。** ここは transform / opacity
+ *    だけで済ませる方針の唯一の例外。1回きりの変化で、跳ねること自体が
+ *    「割れた」という意味になる（右列の行はそのあと opacity + translateX で入る）。
+ * 3. **到着してもリストを消さない。** 消えるのではなく、車内で終えられなかった
+ *    1件（商談での価格判断）だけが浮かび上がる。**残っていることが結論**であって、
+ *    やり残しではない。移動時間で片付くものは片付き、本業だけが残る。
  */
 export function TaskPanel({
   tasks,
   statuses,
-  listVisible,
+  sorted,
+  arrived,
+  locale,
 }: TaskPanelProps): ReactElement {
-  /**
-   * ビート1は全件 pending。1件でも pending を抜けたら「車が絞り込んだ」状態とみなし、
-   * 残る pending を沈ませる。props を増やさずにビート1（圧）とビート2以降（沈み）を
-   * 描き分けるための導出。
-   */
-  const focused = tasks.some((task) => statuses[task.id] !== 'pending')
+  // 仕分け前は全件を1列に積む。仕分け後だけ AI / 人に分かれる
+  const aiTasks = sorted ? tasks.filter((task) => task.owner === 'ai') : tasks
+  const humanTasks = sorted ? tasks.filter((task) => task.owner !== 'ai') : []
 
   return (
     <section
       className="task-panel"
-      data-list-visible={listVisible ? 'true' : 'false'}
+      data-sorted={sorted ? 'true' : 'false'}
+      data-arrived={arrived ? 'true' : 'false'}
     >
-      {/* 暖色のグロウ。常に敷いてあり、リストが消えたときだけ前に出る。
-          これがあるのでリストが消えても白い穴・黒い穴が空かない。 */}
+      {/* 到着時に前へ出る暖色のグロウ。空白を作るためではなく、
+          「片づいた」を色温度で支えるために敷いてある。 */}
       <div className="task-panel__glow" aria-hidden="true" />
 
-      <div className="task-panel__body" aria-hidden={!listVisible}>
-        <ul
-          className="task-panel__list"
-          role="list"
-          data-focused={focused ? 'true' : 'false'}
-          aria-label="車内タスクリスト"
-        >
-          {tasks.map((task) => (
-            <TaskItem key={task.id} task={task} status={statuses[task.id]} />
-          ))}
-        </ul>
+      <div className="task-panel__body">
+        <div className="task-panel__columns">
+          <TaskColumn
+            column="ai"
+            title={sorted ? UI.colAiTitle : UI.colUnsortedTitle}
+            note={sorted ? UI.colAiNote : UI.colUnsortedNote}
+            tasks={aiTasks}
+            statuses={statuses}
+            showOwner={sorted}
+            hidden={false}
+            locale={locale}
+          />
+          <TaskColumn
+            column="human"
+            title={UI.colHumanTitle}
+            // **運転者に1件も渡していないこと**をここで一度だけ言う。行の幅では書き切れない
+            note={UI.colHumanNote}
+            tasks={humanTasks}
+            statuses={statuses}
+            showOwner={sorted}
+            hidden={!sorted}
+            locale={locale}
+          />
+        </div>
       </div>
     </section>
   )

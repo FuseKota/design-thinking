@@ -138,6 +138,38 @@
   font-size: 14px;
 }
 
+/* AI の読み上げ ON/OFF。押した状態が aria-pressed でも分かる */
+.presenter-panel__btn--speech {
+  min-height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.presenter-panel__btn--speech[aria-pressed='false'] {
+  opacity: 0.6;
+}
+
+/* いま鳴る声。名前が長い環境があるので折り返さず詰める */
+.presenter-panel__btn--voice {
+  max-width: 14ch;
+  min-height: 30px;
+  padding: 0 10px;
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 言語切替。**切り替え先**をラベルに出しているので、押した結果が予測できる */
+.presenter-panel__btn--locale {
+  min-height: 34px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
 /* ---- 実測値 ------------------------------------------------------------ */
 
 .presenter-panel__metric,

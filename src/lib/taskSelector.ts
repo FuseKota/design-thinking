@@ -1,26 +1,34 @@
 /**
- * タスクの出し分けロジック。
+ * タスクの仕分けロジック。
  *
- * 「残りの移動時間内に確実に終わるものだけを出す」というデモの中核。
- * 渋滞は残り時間を増やす要因として作用し、結果として「できることが増える」。
+ * 基準は **「誰が・どこでできるか」**。残り時間はその次に効く。
  *
- * このモジュールは cabinState.ts を import しない（バッファ値と上限は引数で注入する）。
+ *   1. AI ができるか → できるなら AI がやる（人の時間を1分も使わない）
+ *   2. 現地でしかできない仕事か → 車内にいる限り誰にもできない。到着後に回す
+ *   3. 人の仕事なら、誰の仕事か
+ *        佐藤（運転席）  : 手が塞がっているので【いま不可】。到着後に回す
+ *        鈴木（助手席）  : 手が空いているので候補になる
+ *   4. 到着までに終わるか（作業可能時間 = max(0, 到着まで − 到着前バッファ)）
+ *
+ * このモジュールは cabinState.ts を import しない（バッファ値は引数で注入する）。
  * 依存は tasks.ts のみ = 一方向 DAG を保つための境界。
  */
 
-import { TASKS, byDeadlineThenDuration } from './tasks.ts'
+import { TASKS, byPriorityThenDuration } from './tasks.ts'
 import type { CabinTask, TaskId } from './tasks.ts'
 
 export interface SelectInput {
   /** 到着までの残り時間（分） */
   readonly remainingMinutes: number
-  /** 到着前バッファ（分）。ここは削らない */
+  /** 到着前バッファ（分）。駐車・降車の準備ぶん */
   readonly bufferMinutes: number
-  /** 同時に見せる上限。done + doable の「スレート」に掛ける */
-  readonly maxConcurrent: number
-  /** すでにスレートを占有している件数（done + doable） */
-  readonly surfacedCount: number
-  /** done / deferred 済みで候補から外すもの */
+  /**
+   * 運転者の手が空いているか。
+   * **7ビートすべてで false**（＝手動運転）。
+   * true にすると佐藤のタスクも「いまやる」側に入る = 自動運転の世界。
+   */
+  readonly driverHandsFree: boolean
+  /** 完了済みで候補から外すもの */
   readonly excludeIds: readonly TaskId[]
 }
 
@@ -33,33 +41,49 @@ export function workableMinutes(
 }
 
 /**
- * 今できるタスクを選ぶ。
+ * そのタスクを「いま車内で人が手を動かせる」か。
  *
- * 仕様成立の必須3点（docs/design/demo-requirements.md「実装上の必須3点」）:
- * 1. joy は明示的に除外する。「期限なしだから自然に最後に回る」では条件次第で提示されてしまう
- * 2. 溢れたら【打ち切る】（prefix セマンティクス）。「入るものを探して拾い続ける」実装にすると
- *    残り22分で Facebook が単独提示され、デモ自身が主張を否定する挙動になる
- * 3. `所要 <= budget` で採用（`>` で break）。`<` で書くと残り25分（budget 5）で
- *    所要5分の t01 が落ちてビート2が0件になる
+ * **時間の判定より手前に置くこと。** 「残り32分もあるのに商談での価格判断ができない」
+ * ことがこのデモの主張であり、理由は時間の不足ではなく**まだ車の中にいるから**である。
  */
-export function selectDoableIds(
+export function canWorkNow(
+  task: CabinTask,
+  driverHandsFree: boolean,
+): boolean {
+  // AI がやるものは人の候補ではない
+  if (task.owner === 'ai') return false
+  // 現地でしかできない仕事。車内では誰がやろうとしても不可（時間の問題ではない）
+  if (task.onSiteOnly === true) return false
+  // 運転席。運転中は時間がいくら余っていても不可（現在このタスクは0件）
+  if (task.owner === 'takeru') return driverHandsFree
+  // 助手席。手が空いている
+  return true
+}
+
+/**
+ * いま人がやるタスクを選ぶ。
+ *
+ * 仕様成立の必須点（docs/design/demo-requirements.md「実装上の必須3点」）:
+ * 1. 担当の判定（`canWorkNow`）を時間の判定より先に行う
+ * 2. `所要 <= budget` で採用（`<` にしない）
+ * 3. 溢れたら【打ち切る】（prefix セマンティクス）。「入るものを探して拾い続ける」
+ *    実装にすると、発表者が即興で残り時間をずらしたときに提示順が優先度順から崩れる
+ */
+export function selectNowIds(
   tasks: readonly CabinTask[],
   input: SelectInput,
 ): readonly TaskId[] {
   let budget = workableMinutes(input.remainingMinutes, input.bufferMinutes)
-  let slots = input.maxConcurrent - input.surfacedCount
   const selected: TaskId[] = []
 
   // 元配列は readonly なのでコピーしてから並べ替える
-  for (const task of [...tasks].sort(byDeadlineThenDuration)) {
-    if (task.kind === 'joy') continue
+  for (const task of [...tasks].sort(byPriorityThenDuration)) {
+    if (!canWorkNow(task, input.driverHandsFree)) continue
     if (input.excludeIds.includes(task.id)) continue
-    if (slots <= 0) break
     if (task.minutes > budget) break
 
     selected.push(task.id)
     budget -= task.minutes
-    slots -= 1
   }
 
   return selected
@@ -69,59 +93,83 @@ export function selectDoableIds(
  * DEV 限定の自己検査
  *
  * テスト基盤がないため、これが唯一の回帰検知。
- * 仕様は閾値の真上に乗っている（残り24分→0件 / 25分→1件、バッファ20分は動かせない）ので、
- * 定数やソート順を触った瞬間に dev サーバのコンソールで気づけるようにしている。
  * ------------------------------------------------------------------ */
 
 if (import.meta.env.DEV) {
-  const BUFFER = 20
-  const CAP = 3
+  const BUFFER = 5
 
-  // ビート2: 残り25分・スレート0件 → 1件（t01 の5分が budget 5分とちょうど同値）
-  const beat2 = selectDoableIds(TASKS, {
-    remainingMinutes: 25,
+  // ビート4: 到着32分 → 鈴木の車内3件（t08 / t07 / t10）が「いま」に入る
+  const beat4 = selectNowIds(TASKS, {
+    remainingMinutes: 32,
     bufferMinutes: BUFFER,
-    maxConcurrent: CAP,
-    surfacedCount: 0,
+    driverHandsFree: false,
     excludeIds: [],
   })
-  if (beat2.length !== 1) {
+  if (beat4.length !== 3) {
     console.warn(
-      `[taskSelector] 自己検査NG: 残り25分は doable 1件のはずが ${beat2.length} 件 (${beat2.join(', ')})。` +
-        'バッファ20分・採用条件 <= ・prefix 打ち切りのどれかが壊れています。',
+      `[taskSelector] 自己検査NG: 到着32分は「いま」3件のはずが ${String(beat4.length)} 件 (${beat4.join(', ')})。` +
+        '担当・場所の判定が時間の判定より先に来ているか確認してください。',
     )
   }
 
-  // ビート4: 残り40分・done 1件 → doable 2件（スレート合計3件）
-  const beat4 = selectDoableIds(TASKS, {
-    remainingMinutes: 40,
-    bufferMinutes: BUFFER,
-    maxConcurrent: CAP,
-    surfacedCount: 1,
-    excludeIds: ['t01'],
-  })
-  if (beat4.length + 1 !== 3) {
+  /*
+    **運転者には1件も割り当てない。** これが設計の中心条件なので、
+    「運転者のタスクが『いま』に入らないか」ではなく「そもそも存在しないか」を検査する。
+  */
+  const driverTasks = TASKS.filter((t) => t.owner === 'takeru')
+  if (driverTasks.length > 0) {
     console.warn(
-      `[taskSelector] 自己検査NG: 残り40分はスレート合計3件のはずが ${beat4.length + 1} 件 (doable: ${beat4.join(', ')})。` +
-        '上限3件が done+doable ではなく doable のみに掛かっていると、ビート6の預かりが8件になりません。',
+      `[taskSelector] 自己検査NG: 運転者（佐藤）に ${String(driverTasks.length)} 件 ` +
+        `(${driverTasks.map((t) => t.id).join(', ')}) 割り当てられています。` +
+        '運転者には画面も仕事も渡さない、がこのデモの中心条件です。',
     )
   }
 
-  // 全域検査: 残り0〜120分のどこでも joy（Facebook / Instagram / Netflix）は選ばれない
-  const joyIds = new Set(TASKS.filter((t) => t.kind === 'joy').map((t) => t.id))
+  /*
+    運転席の分岐そのものが生きているかの検査。
+    タスクが0件になっても分岐は残す（質疑「自動運転で手が空いたら？」への答えがこれ）。
+    実タスクがないので、判定用のタスクを合成して直接検査する。
+  */
+  const driverProbe: CabinTask = {
+    id: 't07',
+    label: { ja: '（検査用）運転者のタスク', en: '(probe) driver task' },
+    owner: 'takeru',
+    minutes: 1,
+    priority: 0,
+    durationLabel: { ja: '1分', en: '1 min' },
+  }
+  if (canWorkNow(driverProbe, false)) {
+    console.warn(
+      '[taskSelector] 自己検査NG: 運転中なのに運転者のタスクが「いま」可能と判定されました。',
+    )
+  }
+  if (!canWorkNow(driverProbe, true)) {
+    console.warn(
+      '[taskSelector] 自己検査NG: driverHandsFree の分岐が失われています。',
+    )
+  }
+
+  /*
+    結末の回帰検知（**この検査が最も重要**）。
+    残り時間をどうずらしても、現地でしかできない仕事が「いま」に入ってはいけない。
+    ここが崩れると、車内で商談の価格判断を済ませたことになり、
+    「あとは商談だけ」という結末そのものが壊れる。
+  */
+  const onSiteIds = new Set(
+    TASKS.filter((t) => t.onSiteOnly === true).map((t) => t.id),
+  )
   for (let remaining = 0; remaining <= 120; remaining += 1) {
-    const picked = selectDoableIds(TASKS, {
+    const picked = selectNowIds(TASKS, {
       remainingMinutes: remaining,
       bufferMinutes: BUFFER,
-      maxConcurrent: CAP,
-      surfacedCount: 0,
+      driverHandsFree: false,
       excludeIds: [],
     })
-    const leaked = picked.filter((id) => joyIds.has(id))
+    const leaked = picked.filter((id) => onSiteIds.has(id))
     if (leaked.length > 0) {
       console.warn(
-        `[taskSelector] 自己検査NG: 残り${remaining}分で joy が提示されました (${leaked.join(', ')})。` +
-          '「楽しみは移動時間に消化するものではない」という主張が崩れます。',
+        `[taskSelector] 自己検査NG: 到着${String(remaining)}分で現地専用のタスクが提示されました (${leaked.join(', ')})。` +
+          '車内で終えられない仕事が「いま」に入っています。',
       )
       break
     }

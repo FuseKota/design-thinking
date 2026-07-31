@@ -1,6 +1,12 @@
 /**
  * 振動。任意モダリティ。
  *
+ * **位置づけ: 画面を見せていない運転者への通知手段。**
+ * 佐藤は運転中なのでタスクリストを見ない。仕分いたこと（ビート4）・
+ * AI が終えたこと（ビート6）・到着（ビート7）だけを短く触覚で伝える。
+ * **怒りのビート2には振動を出さない**（煽らない）。多用すると運転の妨げになるので、
+ * 7ビート中3回に絞ってある。
+ *
  * `navigator.vibrate` は Chrome デスクトップ / Safari では存在しない（または no-op）。
  * **存在チェックなしで呼ぶと即クラッシュするので、必ず `in` で確認する。**
  *
@@ -17,7 +23,6 @@ const PATTERNS: Readonly<Record<HapticCue, readonly number[]>> = {
   none: [],
   tick: [18],
   double: [16, 70, 16],
-  breathe: [40, 900, 40],
 }
 
 export interface CabinHapticsProps {

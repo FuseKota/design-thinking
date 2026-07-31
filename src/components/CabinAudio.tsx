@@ -1,6 +1,11 @@
 /**
- * 音。**Web Audio API の合成音だけで鳴らす**（OscillatorNode + GainNode + ローパス）。
+ * 音。**Web Audio API の合成音だけで鳴らす**（OscillatorNode + GainNode）。
  * 音源ファイルは使わない（外部取得ゼロ・404 リスクゼロ・著作権記録が不要）。
+ *
+ * **鳴るのは cue（節目で一度だけ鳴る単発音）だけ。継続音は持たない。**
+ * BGM 的に鳴り続ける音は発表者の声と重なるうえ、走行中の車内で常時鳴る音は
+ * それ自体が運転者への刺激になる。工事渋滞のうるささは TripHeader の
+ * 「渋滞・工事」表示と CabinVisual の止まった車窓で見せる。
  *
  * 重要な前提: 字幕は CabinScene が描画するので、**このコンポーネントが完全に無音でも
  * デモは成立する**。したがって「音が鳴らないこと」で例外を投げたり画面を落としたりしない。
@@ -10,24 +15,23 @@
  * 発表者パネルの「音を有効化」ボタン（= `enabled` が true になる）で resume する。
  *
  * 構造:
- * - cue（単発音）は `beatId` をキーにした effect で鳴らす。`cue` だけをキーにすると
- *   ビート3→5（どちらも complete）で再生されないので、beatId を一意キーにする。
- * - bed（継続音）は `bed` だけをキーにする。**beatId に依存させない**
- *   （road が続く2→3で鳴り直すと、そこに切れ目が聞こえてしまう）。
+ * - cue は `beatId` をキーにした effect で鳴らす。`cue` だけをキーにすると、
+ *   同じ cue が続くビート間で鳴らず、再レンダーだけで鳴る事故も起きる。
  * - 生成した声は effect のクリーンアップで必ず停止・切断する。React が
  *   「次の実行前に必ずクリーンアップ」を保証するので、ビートを何度往復しても
  *   ノードは積み増さない（発表中にだんだん重くなる事故を構造で防ぐ）。
  * - dev の StrictMode は effect を2回走らせるが、1回目は 2回目の直前に
  *   クリーンアップされる（音量 0 のまま停止する）ので二重発音にならない。
  *
- * 音作りの方針（demo-requirements「発表で守る主張」より）:
- * **完了音を派手にしない。** 賑やかな達成音はこのデモを効率化デモに見せてしまう。
- * complete は小さく低く1つだけ。bed は「気づかれない程度」に抑える。
+ * 音作りの方針（demo-requirements「音の設計」より）:
+ * **完了音を派手にしない。** ここは運転中の車内で、音は運転者にも届く。
+ * 賑やかな達成音は注意を奪い、通知音・警告音と紛れる。
+ * done は小さく低く1つだけ。
+ * **怒りのビート2には cue を置かない**（煽らないための無音）。
  */
 
 import { useEffect, useRef } from 'react'
 import type {
-  AudioBed,
   AudioCue,
   AudioState,
   AudioStatus,
@@ -50,24 +54,10 @@ const LEAD_SEC = 0.02
 /** 声を止めるときのフェード（秒）。ぶつ切りのクリックノイズを避ける */
 const RELEASE_SEC = 0.08
 
-/** bed の立ち上がり（秒）。走行音が唐突に始まらないようにする */
-const BED_FADE_IN_SEC = 1.4
-
-/** 呼吸: 吸4秒・吐6秒 = 10秒周期（光の呼吸と同じ比率にそろえる） */
-const INHALE_SEC = 4
-const EXHALE_SEC = 6
-
-/** 呼吸の谷の音量比。0 まで落とすと「切れた」に聞こえる */
-const BREATHE_FLOOR_RATIO = 0.3
-
-/** 呼吸を何周期ぶん先に予約するか。10秒 × 180 = 30分。タイマーを使わずに済ませる */
-const BREATHE_CYCLES = 180
-
 /** 停止・切断の対象。これを取りこぼすとノードが積み増す */
 interface Voice {
   readonly osc: OscillatorNode
   readonly gain: GainNode
-  readonly filter: BiquadFilterNode | null
 }
 
 /** 単発音1つぶんの指定。時間の単位はすべて秒 */
@@ -85,50 +75,77 @@ interface ToneSpec {
   readonly peak: number
 }
 
-interface BedVoiceSpec {
-  readonly type: OscillatorType
-  readonly hz: number
-  /** 最大音量（0-1）。bed は「気づかれない程度」に抑える */
-  readonly peak: number
-}
-
-interface BedSpec {
-  readonly voices: readonly BedVoiceSpec[]
-  /** ローパスの遮断周波数（Hz）。低いほど遠く・こもった質感になる */
-  readonly lowpassHz: number
-  /** 吸4秒・吐6秒の音量呼吸をするか */
-  readonly breathing: boolean
-}
-
 /**
  * cue = そのビートで一度だけ鳴る単発音。
  * sine 中心・ゆるい立ち上がりで、通知音や警告音に似ないようにする。
+ * **ここは走行中の車内**なので、運転者の注意を引きすぎる音を置かない。
  */
 const CUE_TONES: Readonly<Record<AudioCue, readonly ToneSpec[]>> = {
+  // ビート1・2。**怒りの場面に音を足さない**
   none: [],
-  // 柔らかい2音の上行。提案であって催促ではない
-  offer: [
+  // 受付。短い1音だけ。上行させると催促に聞こえる
+  listen: [
+    {
+      type: 'sine',
+      hz: 493.88,
+      delay: 0,
+      attack: 0.04,
+      hold: 0.06,
+      release: 0.3,
+      peak: 0.04,
+    },
+  ],
+  /*
+    仕分け（ビート4・見せ場の音）。
+    **同じ高さから始まった2声が、上と下に分かれていく。**
+    画面で10件が2列に割れるのと同じことを、音でもう一度やる。
+    上下対称にしてあるので「昇格／降格」ではなく「振り分け」に聞こえる。
+  */
+  sort: [
+    {
+      type: 'sine',
+      hz: 523.25,
+      glideToHz: 659.25,
+      delay: 0,
+      attack: 0.06,
+      hold: 0.12,
+      release: 0.5,
+      peak: 0.042,
+    },
+    {
+      type: 'sine',
+      hz: 523.25,
+      glideToHz: 392,
+      delay: 0,
+      attack: 0.06,
+      hold: 0.12,
+      release: 0.5,
+      peak: 0.038,
+    },
+  ],
+  // 経路更新。柔らかい2音の上行で「見通しが開けた」を出す
+  reroute: [
+    {
+      type: 'sine',
+      hz: 440,
+      delay: 0,
+      attack: 0.05,
+      hold: 0.07,
+      release: 0.32,
+      peak: 0.04,
+    },
     {
       type: 'sine',
       hz: 587.33,
-      delay: 0,
-      attack: 0.09,
-      hold: 0.1,
-      release: 0.42,
-      peak: 0.05,
-    },
-    {
-      type: 'sine',
-      hz: 783.99,
-      delay: 0.26,
-      attack: 0.1,
-      hold: 0.1,
-      release: 0.62,
-      peak: 0.042,
+      delay: 0.2,
+      attack: 0.06,
+      hold: 0.08,
+      release: 0.5,
+      peak: 0.036,
     },
   ],
-  // 短い上行チャイム。**小さく低く1つだけ。** 音を足してファンファーレにしないこと
-  complete: [
+  // 完了。**小さく低く1つだけ。** 音を足してファンファーレにしないこと
+  done: [
     {
       type: 'sine',
       hz: 261.63,
@@ -140,8 +157,8 @@ const CUE_TONES: Readonly<Record<AudioCue, readonly ToneSpec[]>> = {
       peak: 0.045,
     },
   ],
-  // 下行2音。2音目を長く残して「降ろす・預ける」感じにする
-  defer: [
+  // 到着。下行2音。2音目を長く残して着地させる
+  arrive: [
     {
       type: 'sine',
       hz: 523.25,
@@ -161,64 +178,6 @@ const CUE_TONES: Readonly<Record<AudioCue, readonly ToneSpec[]>> = {
       peak: 0.038,
     },
   ],
-  // 低いドローン。2声の立ち上がりをずらして、ゆっくりした音量の呼吸を作る
-  recovery: [
-    {
-      type: 'sine',
-      hz: 130.81,
-      delay: 0,
-      attack: 2.6,
-      hold: 1.4,
-      release: 5,
-      peak: 0.03,
-    },
-    {
-      type: 'sine',
-      hz: 196,
-      delay: 0.8,
-      attack: 3.2,
-      hold: 0.8,
-      release: 5.4,
-      peak: 0.02,
-    },
-  ],
-}
-
-/**
- * bed = 継続音。**極めて小さい音量**にする（会場で耳障りだと逆効果）。
- * road / jam は saw を深くローパスして「ノイズ的な唸り」にする。
- * 純粋な低い正弦波はノートPC・プロジェクタのスピーカーでは再生されず、
- * 何も鳴っていないのと同じになってしまうため。
- */
-const BEDS: Readonly<Record<AudioBed, BedSpec | null>> = {
-  silence: null,
-  road: {
-    voices: [
-      { type: 'sawtooth', hz: 61, peak: 0.02 },
-      // 0.8Hz ずらして唸りを作り、一定の機械音に聞こえないようにする
-      { type: 'sawtooth', hz: 61.8, peak: 0.014 },
-    ],
-    lowpassHz: 240,
-    breathing: false,
-  },
-  jam: {
-    // 停止中の質感。road より低く静か
-    voices: [
-      { type: 'sawtooth', hz: 46, peak: 0.013 },
-      { type: 'sawtooth', hz: 46.5, peak: 0.009 },
-    ],
-    lowpassHz: 170,
-    breathing: false,
-  },
-  breathe: {
-    // 回復モード。暖かい5度で、音量が吸4秒・吐6秒で呼吸する
-    voices: [
-      { type: 'sine', hz: 130.81, peak: 0.016 },
-      { type: 'sine', hz: 196, peak: 0.01 },
-    ],
-    lowpassHz: 700,
-    breathing: true,
-  },
 }
 
 function hasAudioContext(): boolean {
@@ -241,44 +200,24 @@ function disconnectVoice(voice: Voice): void {
   silently(() => {
     voice.gain.disconnect()
   })
-  const { filter } = voice
-  if (filter !== null) {
-    silently(() => {
-      filter.disconnect()
-    })
-  }
 }
 
 /**
- * osc → gain →（ローパス）→ destination をつないだ声を作る。まだ start しない。
+ * osc → gain → destination をつないだ声を作る。まだ start しない。
  * `gain.value = 0` で作るのが要点。既定の 1 のままだと、まだエンベロープが
  * 始まっていない声を停止したときに全音量のブツッという音が出る（StrictMode の1回目がこれに当たる）。
  */
-function createVoice(
-  context: AudioContext,
-  type: OscillatorType,
-  lowpassHz: number | null,
-): Voice | null {
+function createVoice(context: AudioContext, type: OscillatorType): Voice | null {
   try {
     const osc = context.createOscillator()
     const gain = context.createGain()
     osc.type = type
     gain.gain.value = 0
 
-    let filter: BiquadFilterNode | null = null
     osc.connect(gain)
-    if (lowpassHz === null) {
-      gain.connect(context.destination)
-    } else {
-      filter = context.createBiquadFilter()
-      filter.type = 'lowpass'
-      filter.frequency.value = lowpassHz
-      filter.Q.value = 0.6
-      gain.connect(filter)
-      filter.connect(context.destination)
-    }
+    gain.connect(context.destination)
 
-    const voice: Voice = { osc, gain, filter }
+    const voice: Voice = { osc, gain }
     // 自然終了・停止のどちらでもここを通って切断される
     osc.onended = () => {
       disconnectVoice(voice)
@@ -295,7 +234,7 @@ function playCueTone(
   spec: ToneSpec,
   cueStartAt: number,
 ): Voice | null {
-  const voice = createVoice(context, spec.type, null)
+  const voice = createVoice(context, spec.type)
   if (voice === null) return null
 
   const startAt = cueStartAt + spec.delay
@@ -318,40 +257,6 @@ function playCueTone(
 
     voice.osc.start(startAt)
     voice.osc.stop(endAt + LEAD_SEC)
-  })
-
-  return voice
-}
-
-function startBedVoice(
-  context: AudioContext,
-  spec: BedVoiceSpec,
-  bed: BedSpec,
-  startAt: number,
-): Voice | null {
-  const voice = createVoice(context, spec.type, bed.lowpassHz)
-  if (voice === null) return null
-
-  silently(() => {
-    voice.osc.frequency.setValueAtTime(spec.hz, startAt)
-
-    const level = voice.gain.gain
-    level.setValueAtTime(0, startAt)
-    if (bed.breathing) {
-      const floor = spec.peak * BREATHE_FLOOR_RATIO
-      // 最初の「吸う」がそのままフェードインになる
-      let cycleAt = startAt
-      for (let i = 0; i < BREATHE_CYCLES; i += 1) {
-        level.linearRampToValueAtTime(spec.peak, cycleAt + INHALE_SEC)
-        cycleAt += INHALE_SEC + EXHALE_SEC
-        level.linearRampToValueAtTime(floor, cycleAt)
-      }
-    } else {
-      level.linearRampToValueAtTime(spec.peak, startAt + BED_FADE_IN_SEC)
-    }
-
-    // bed は継続音なので stop は予約しない（effect のクリーンアップで止める）
-    voice.osc.start(startAt)
   })
 
   return voice
@@ -391,7 +296,7 @@ function stopVoice(voice: Voice): void {
 
 export function CabinAudio(props: CabinAudioProps): null {
   const { audio, beatId, enabled, onStatusChange } = props
-  const { cue, bed } = audio
+  const { cue } = audio
   const contextRef = useRef<AudioContext | null>(null)
 
   // 可用性の初回判定。非対応環境でも例外を投げない
@@ -402,9 +307,9 @@ export function CabinAudio(props: CabinAudioProps): null {
   }, [onStatusChange])
 
   /*
-    **このエフェクトは cue / bed より前に置くこと。**
+    **このエフェクトは cue より前に置くこと。**
     React は同一コミット内の passive effect をフック宣言順に flush するため、
-    ここで AudioContext を作ってから下の cue / bed が contextRef を読む。
+    ここで AudioContext を作ってから下の cue が contextRef を読む。
     順序を入れ替えると「音を有効化した直後の1回だけ cue が落ちる」という
     再現しにくい壊れ方をする。
   */
@@ -463,30 +368,10 @@ export function CabinAudio(props: CabinAudioProps): null {
     return () => {
       for (const voice of voices) stopVoice(voice)
     }
-    // beatId が一意キー。cue は複数ビートに現れる（offer=2,4 / complete=3,5）ので、
-    // cue だけを見ていると 3→5 で鳴らず、再レンダーだけで鳴る事故も起きる
+    // beatId が一意キー。cue は複数ビートに現れうる（v3 では none がビート1・2）ので、
+    // cue だけを見ていると同じ cue が続くビート間で鳴らず、
+    // 再レンダーだけで鳴る事故も起きる
   }, [enabled, cue, beatId])
-
-  // bed: 継続音。**beatId に依存させない**（road が続くビート間で鳴り直さない）
-  useEffect(() => {
-    if (!enabled) return
-    const context = contextRef.current
-    if (context === null || context.state === 'closed') return
-
-    const spec = BEDS[bed]
-    if (spec === null) return
-
-    const startAt = context.currentTime + LEAD_SEC
-    const voices: Voice[] = []
-    for (const voiceSpec of spec.voices) {
-      const voice = startBedVoice(context, voiceSpec, spec, startAt)
-      if (voice !== null) voices.push(voice)
-    }
-
-    return () => {
-      for (const voice of voices) stopVoice(voice)
-    }
-  }, [enabled, bed])
 
   // アンマウント時に必ず解放する（リスナ・ノードの積み増しを防ぐ）
   useEffect(() => {
