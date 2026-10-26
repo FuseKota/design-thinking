@@ -18,7 +18,8 @@
       "Bash(ls *)",
       "Bash(rg *)",
       "Bash(find *)",
-      "Bash(mkdir *)"
+      "Bash(mkdir *)",
+      "Bash(sh .claude/scripts/*)"
     ],
     "deny": [
       "Bash(git push --force*)",

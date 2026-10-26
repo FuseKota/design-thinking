@@ -1,8 +1,10 @@
 ---
-name: SPECIALIST_NAME            # 例: skit-director / sound-design-specialist / domain-steward
-description: 一行説明（いつ呼ぶか・何を担当するか。委譲先の選択に使われるので具体的に書く）。
+name: SPECIALIST_NAME            # 例: skit-director / sound-design-specialist / issue-formatter
+description: 一行説明（いつ呼ぶか・何を担当するか。200 字以内。委譲先の選択に使われるので具体的に書く）。
 tools: Read, Edit, Write, Bash, Grep, Glob    # 監修/レビュー専任なら「Read, Grep, Glob, Bash」に絞る（read-only）
-model: inherit                    # 軽作業に固定するなら haiku、高難度・攻撃者視点なら opus 等も可
+model: inherit                    # 階層: 実装系 inherit / 監修・レビュー系 sonnet / 定型の軽作業 haiku（下の表）
+effort: high                      # 実装系 high / 監修・レビュー系 medium / 定型 low
+maxTurns: 40                      # 実装系 40 / 監修・レビュー系 20 / 定型 10
 # isolation: worktree             # 実装系で並列に同一ファイルを触る恐れがある場合のみ有効化（既定は直接編集）。read-only の監修/レビュー役では不要
 color: cyan
 ---
@@ -14,11 +16,19 @@ color: cyan
   （例: skit-director.md）。先頭の `_` は付けない。
 
   作り方:
-    1. frontmatter（name/description/tools/model/color）を埋める。
+    1. frontmatter（name/description/tools/model/effort/maxTurns/color）を埋める。
+       model・effort・maxTurns は役の種類で決める（常に重いモデルで回さない）:
+
+         役の種類                         model    effort  maxTurns  例
+         実装（コードを書く）             inherit  high    40        sound-design-specialist（音源・音響の実装）
+         監修・レビュー（read-only）      sonnet   medium  20        kansei-ux-reviewer / skit-director（台本監修）
+         定型の軽作業（整形・検索・転記） haiku    low     10        issue-formatter（Issue 本文を雛形に整形）/
+                                                                    changelog-writer（コミット一覧から変更履歴）
+
     2. read-only の監修/レビュー役なら tools から Edit, Write を外す。
     3. 下の各節を専門領域に合わせて書き換える（不要な節は削除）。
-    4. CLAUDE.md「マルチエージェント運用規則」の【必須の関与】に、この役をいつ呼ぶか追記する。
-    5. .claude/commands/*.md（orchestrate / multi-review）の割り当てに、この役を追加する。
+    4. いつ呼ぶかを .claude/commands/orchestrate.md の「必須の関与」と multi-review の観点に 1 行ずつ足す。
+       領域の規約は .claude/rules/<topic>.md（paths 付き）に書く。CLAUDE.md には足さない（常駐を増やさない）。
 
   本プロジェクトでは既に kansei-ux-reviewer.md をこの雛形から作成済み（実例として参照可）。
   追加候補: 寸劇の演出・台本監修（skit-director）、音のデザイン監修（sound-design-specialist）。
@@ -44,9 +54,12 @@ color: cyan
 
 （双方向で連携するエージェント。例: この役 ⇄ kansei-ux-reviewer / accessibility-reviewer。）
 
-## 成果物 / 出力形式
+## 返却（上限厳守。役に合わないものは削る）
 
-- 実装系: 実装コード＋変更点の要約＋検証結果（`npm run lint && npm run build`）。
-- レビュー/監修系: **重大度順**（Critical / High / Medium / Low）。各指摘は `重大度 — 対象`、**懸念/問題**、**根拠**、**改善提案**。read-only なら「**変更・コミットはしない**」を明記。
+- 実装系: 400 字以内。変更点（`ファイル:行`）・品質ゲート（`npm run lint && npm run build`）の結果を各 1 行・残課題だけ。コードやログを貼らない。
+- 監修・レビュー系: 書くのは正しさ・明示要件・実害に影響する指摘だけ（好みや一般論は末尾に「任意」として最大 3 件）。
+  重大度順（Critical / High / Medium / Low）に最大 10 件、1 件 2 行まで
+  （1 行目 `重大度 ファイル:行 — 問題（根拠）`、2 行目 `→ 改善提案`）。総評は 400 字以内。**変更・コミットはしない**。
+- 定型の軽作業: 成果物の置き場所（`ファイル:行` や Issue 番号）と 1 行の要約だけ。
 
 日本語で返す。
