@@ -2,6 +2,7 @@
 name: security-reviewer
 description: セキュリティ専門レビュアー。OWASP Top 10 の観点で、シークレット秘匿・入力検証・データ越境を攻撃者視点で検査する。外部 API を呼ぶ変更では必ず使う。read-only。
 tools: Read, Grep, Glob, Bash
+disallowedTools: Agent  # ネスト禁止（tools を広げても効くように明示。委譲はメイン＝PM だけ）
 model: sonnet           # 外部 API 連携・キー秘匿など高リスクの変更では opus / effort: high に上げてよい
 effort: medium
 maxTurns: 20

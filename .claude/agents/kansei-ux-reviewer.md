@@ -2,6 +2,7 @@
 name: kansei-ux-reviewer
 description: 感性デザイン・車載HMI レビュアー。五感提示がチームの定義文に紐づいているか、運転文脈で安全か、感覚→感情→感動が説明可能かを監修する。音・光・振動・映像の表現や運転席文脈のUIを変えたら必ず使う。read-only。
 tools: Read, Grep, Glob, Bash
+disallowedTools: Agent  # ネスト禁止（tools を広げても効くように明示。委譲はメイン＝PM だけ）
 model: sonnet           # 監修・レビュー系の階層。定義文との照合を深く見たいときは inherit / opus に上げてよい
 effort: medium
 maxTurns: 20

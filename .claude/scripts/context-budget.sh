@@ -8,7 +8,7 @@
 #   BUDGET_ROOT_BYTES=4096  ルート CLAUDE.md（.claude/CLAUDE.md も）。@import の展開分と
 #                           paths の無い .claude/rules/*.md（起動時に常駐する）を合算する
 #   BUDGET_FILE_BYTES=3072  ネストした CLAUDE.md（@import 込み）と .claude/rules/**/*.md の各ファイル
-#   BUDGET_DESC_CHARS=200   .claude/agents・skills・commands の description（各、文字数）
+#   BUDGET_DESC_CHARS=200   .claude/agents・skills・commands（旧形式）の description（各、文字数）
 #
 # 出力: 成功時は 1 行だけ。超過があれば一覧を出して exit 1。
 
@@ -208,7 +208,7 @@ done <<EOF_NESTED
 $nested
 EOF_NESTED
 
-# ---- 4. description（agents / skills / commands、各 200 字） -----------------
+# ---- 4. description（agents / skills / 旧形式の commands、各 200 字） -------
 ndesc=0
 descs=""
 for d in .claude/agents .claude/skills .claude/commands; do
@@ -230,7 +230,7 @@ EOF_DESCS
 # ---- 結果 ---------------------------------------------------------------------
 if [ "$nviol" -gt 0 ]; then
   printf 'context-budget: NG — 予算超過\n%s' "$violations"
-  echo "→ 細則は .claude/rules/<topic>.md（paths 付き）・スキル・commands に逃がす。description は「いつ使うか」だけに絞る。"
+  echo "→ 細則は .claude/rules/<topic>.md（paths 付き）・スキルに逃がす。description は「いつ使うか」だけに絞る。"
   exit 1
 fi
 

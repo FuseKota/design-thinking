@@ -2,6 +2,7 @@
 name: backend-dev
 description: バックエンド実装担当。外部 API（LLM・音楽生成）を秘匿して中継するサーバ関数・API 契約を実装する。API キーが必要な処理を追加するときに使う。
 tools: Read, Edit, Write, Bash, Grep, Glob
+disallowedTools: Agent  # ネスト禁止（tools を広げても効くように明示。委譲はメイン＝PM だけ）
 model: inherit          # 実装系はセッションのモデルに従う（成果物の質がそのまま残るため）
 effort: high
 maxTurns: 40

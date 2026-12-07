@@ -1,4 +1,5 @@
 ---
+name: plan-feature
 description: 要望を機能単位に分解し、受入基準付きで ROADMAP に登録する（実装はしない）
 argument-hint: "<分解したい要望や機能>"
 ---

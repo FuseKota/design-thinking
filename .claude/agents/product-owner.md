@@ -2,6 +2,7 @@
 name: product-owner
 description: プロダクトオーナー。要望をユーザーストーリーと受入基準に分解し、優先度を付ける。機能追加の起点（要件整理・ROADMAP 追記案）に使う。read-only。
 tools: Read, Grep, Glob, Bash
+disallowedTools: Agent  # ネスト禁止（tools を広げても効くように明示。委譲はメイン＝PM だけ）
 model: sonnet           # 分解・設計方針の提示は sonnet で足りる。難所だけ opus に上げてよい
 effort: medium
 maxTurns: 15

@@ -2,6 +2,7 @@
 name: qa-test-engineer
 description: QA・テストエンジニア。テスト観点の網羅性・エッジケース・受入基準の充足・回帰リスクを検査し、不足するテストを提案する。状態遷移やロジック変更のレビュー時に使う。read-only。
 tools: Read, Grep, Glob, Bash
+disallowedTools: Agent  # ネスト禁止（tools を広げても効くように明示。委譲はメイン＝PM だけ）
 model: sonnet           # 読んで指摘する役は sonnet で足りる（並列で数が出るので単価が効く）
 effort: medium
 maxTurns: 20

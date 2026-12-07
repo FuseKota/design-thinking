@@ -2,6 +2,7 @@
 name: SPECIALIST_NAME            # 例: skit-director / sound-design-specialist / issue-formatter
 description: 一行説明（いつ呼ぶか・何を担当するか。200 字以内。委譲先の選択に使われるので具体的に書く）。
 tools: Read, Edit, Write, Bash, Grep, Glob    # 監修/レビュー専任なら「Read, Grep, Glob, Bash」に絞る（read-only）
+disallowedTools: Agent          # ネスト禁止。tools に Agent が無ければ元々起動できないが、tools を広げても効くように明示する（委譲と並列はメイン＝PM だけ）
 model: inherit                    # 階層: 実装系 inherit / 監修・レビュー系 sonnet / 定型の軽作業 haiku（下の表）
 effort: high                      # 実装系 high / 監修・レビュー系 medium / 定型 low
 maxTurns: 40                      # 実装系 40 / 監修・レビュー系 20 / 定型 10
@@ -25,10 +26,12 @@ color: cyan
          定型の軽作業（整形・検索・転記） haiku    low     10        issue-formatter（Issue 本文を雛形に整形）/
                                                                     changelog-writer（コミット一覧から変更履歴）
 
-    2. read-only の監修/レビュー役なら tools から Edit, Write を外す。
+    2. read-only の監修/レビュー役なら tools から Edit, Write を外す。disallowedTools: Agent は消さない。
+       memory（user / project / local）を付けると Read・Write・Edit が足され、メモリの外にも書ける。
+       read-only の役に付けるなら disallowedTools に Write, Edit も足す（例: disallowedTools: Agent, Write, Edit）。
     3. 下の各節を専門領域に合わせて書き換える（不要な節は削除）。
-    4. いつ呼ぶかを .claude/commands/orchestrate.md の「必須の関与」と multi-review の観点に 1 行ずつ足す。
-       領域の規約は .claude/rules/<topic>.md（paths 付き）に書く。CLAUDE.md には足さない（常駐を増やさない）。
+    4. いつ呼ぶかを .claude/skills/orchestrate/SKILL.md の「必須の関与」と multi-review の観点に 1 行ずつ足す。
+       領域の規約は .claude/rules/<topic>.md（paths 付き）に書く。AGENTS.md / CLAUDE.md には足さない（常駐を増やさない）。
 
   本プロジェクトでは既に kansei-ux-reviewer.md をこの雛形から作成済み（実例として参照可）。
   追加候補: 寸劇の演出・台本監修（skit-director）、音のデザイン監修（sound-design-specialist）。

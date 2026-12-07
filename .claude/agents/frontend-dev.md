@@ -2,6 +2,7 @@
 name: frontend-dev
 description: フロントエンド実装担当。キャビンUI・五感モダリティ（音・光・振動・映像）・状態管理・発表者用操作パネルを実装する。UI に関わる実装タスクで使う。
 tools: Read, Edit, Write, Bash, Grep, Glob
+disallowedTools: Agent  # ネスト禁止（tools を広げても効くように明示。委譲はメイン＝PM だけ）
 model: inherit          # 実装系はセッションのモデルに従う（成果物の質がそのまま残るため）
 effort: high
 maxTurns: 40

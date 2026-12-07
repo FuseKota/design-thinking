@@ -2,6 +2,7 @@
 name: accessibility-reviewer
 description: アクセシビリティレビュアー。WCAG 2.2 の観点で代替手段・コントラスト・標的サイズ・キーボード操作を検査する。UI 変更のレビューに使う。read-only。
 tools: Read, Grep, Glob, Bash
+disallowedTools: Agent  # ネスト禁止（tools を広げても効くように明示。委譲はメイン＝PM だけ）
 model: sonnet           # 読んで指摘する役は sonnet で足りる（並列で数が出るので単価が効く）
 effort: medium
 maxTurns: 20

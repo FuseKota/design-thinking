@@ -10,7 +10,7 @@ paths:
 
 ## スタック固有の作法
 
-- Vite 8 / React 19 / TypeScript 6 / oxlint 1.x は訓練データより新しい。書く前に `node_modules/<pkg>/package.json` で実際の版を確かめる（`AGENTS.md` 参照）。
+- Vite 8 / React 19 / TypeScript 6 / oxlint 1.x は訓練データより新しい。書く前に `node_modules/<pkg>/package.json` で実際の版を確かめる（`.claude/rules/stack.md` 参照）。
 - lint は oxlint（`.oxlintrc.json`）。ESLint を入れない・`eslint-disable` を書かない。型チェックは `npm run build` 内の `tsc -b`。
 - React 19 では `forwardRef` 不要。`useEffect` のクリーンアップでリスナ・タイマー・`requestAnimationFrame`・`AudioContext` を必ず解放する。
 - 色・余白などのデザイン値は CSS 変数経由。直値を散らさない。

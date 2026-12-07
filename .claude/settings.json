@@ -2,9 +2,10 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "allow": [
-      "Bash(npm *)",
-      "Bash(npx *)",
-      "Bash(node *)",
+      "Bash(npm run lint)",
+      "Bash(npm run lint *)",
+      "Bash(npm run build)",
+      "Bash(npm run build *)",
       "Bash(git status*)",
       "Bash(git log*)",
       "Bash(git diff*)",
@@ -14,12 +15,22 @@
       "Bash(git commit *)",
       "Bash(gh pr view*)",
       "Bash(gh pr diff*)",
-      "Bash(gh issue *)",
+      "Bash(gh pr list*)",
+      "Bash(gh issue list*)",
+      "Bash(gh issue view*)",
       "Bash(ls *)",
       "Bash(rg *)",
-      "Bash(find *)",
       "Bash(mkdir *)",
       "Bash(sh .claude/scripts/*)"
+    ],
+    "ask": [
+      "Bash(gh issue create*)",
+      "Bash(gh issue comment*)",
+      "Bash(gh issue edit*)",
+      "Bash(gh issue close*)",
+      "Bash(gh pr create*)",
+      "Bash(gh pr comment*)",
+      "Bash(gh pr edit*)"
     ],
     "deny": [
       "Bash(git push --force*)",
@@ -27,10 +38,10 @@
       "Bash(git reset --hard*)",
       "Bash(git config *)",
       "Bash(gh repo delete*)",
-      "Read(./.env)",
-      "Read(./.env.*)",
-      "Read(./**/*.pem)",
-      "Read(./**/*.key)"
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.key)"
     ]
   }
 }

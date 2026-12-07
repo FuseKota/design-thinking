@@ -1,21 +1,37 @@
-# This is NOT the React / Vite you know
+# ai-defined-cabin-demo
 
-This project is scaffolded with versions that are likely **newer than your training data**:
+五感（音・光・振動・映像）をブラウザ内で模擬する AI-Defined Cabin の Web プロトタイプ（会津大学デザイン思考 WS 2026/7/30–31、Work(4) の寸劇連動デモ）。一次情報は `docs/`（講義要約・`docs/design/` の定義文と HMW）。迷ったら読み、矛盾があれば指摘する。
 
-| Package | Version here |
-|---|---|
-| Vite | 8.x |
-| React / React DOM | 19.x |
-| TypeScript | 6.x |
-| oxlint | 1.x |
-| @vitejs/plugin-react | 6.x |
+重さ: **試作**（授業・デモ・試し作り）。動くことを優先し、作り込みとレビューは頼まれた分だけにする。
 
-APIs, conventions, config file shapes, and defaults may all differ from what you remember. Before writing config or non-trivial code:
+## スタック・構成
 
-- **Check the installed version first** (`node_modules/<pkg>/package.json`) rather than assuming.
-- **The linter is `oxlint`, not ESLint.** Config lives in `.oxlintrc.json`. Do not add `.eslintrc*`, do not `npm install eslint`, and do not write ESLint-specific comment directives.
-- **TypeScript uses project references** (`tsconfig.json` → `tsconfig.app.json` / `tsconfig.node.json`). The type check runs as `tsc -b` inside `npm run build`; `tsc --noEmit` alone will not cover the project correctly.
-- **React 19**: no `forwardRef` wrapper needed for `ref` on function components, `use()` exists, and legacy patterns from React 17/18 tutorials may be deprecated. Prefer checking `node_modules/react/package.json` and current behavior over recalled idioms.
-- **Vite env vars**: only `VITE_`-prefixed vars are exposed, and they are **inlined into the client bundle** — never put secrets there.
+Vite 8 / React 19 / TypeScript 6 / oxlint / npm（Node 24）。テスト未整備。
 
-Heed deprecation notices in build/lint output instead of silencing them.
+```
+src/components/  キャビン UI（モダリティ別）＋発表者パネル
+src/scenes/ hooks/ lib/  場面 / useCabinState / 状態モデル
+docs/design/     ペルソナ・定義文・HMW（一次情報）
+docs/slides/     講義 PDF（第三者著作物・ビルド対象外）
+```
+
+## 鉄則
+
+- キャビン状態は `src/lib/cabinState.ts` の単一モデルに集約。各モダリティは購読して表現するだけ。互いに依存しない。
+- 音・振動が使えなくても意味が伝わる視覚的代替を持つ。発表者が手で叩けるトリガーで進める。
+- 実装が定義文・HMW から逸れないか常に確認する。五感提示・運転席 UI を変えたら、重さに関係なく `kansei-ux-reviewer` を通す。
+- シークレットはサーバ側で秘匿し `VITE_*` に入れない。`.env` はコミットしない。
+- `git push` は明示指示があるときだけ。`--force`・`reset --hard`・`git config` の変更はしない。
+- 応答・ドキュメント・コミット本文は日本語（コード・識別子は英語）。
+
+## 開発フロー
+
+- 作業は `ROADMAP.md` のタスク起点。ブランチは `feat|fix|chore|docs/<topic>`、コミットは Conventional Commits。
+- 品質ゲート（`npm run lint && npm run build`）が緑になるまで完了と言わない。完了したら `ROADMAP.md` を更新（`/progress update`）。
+- 引き継ぎは `ROADMAP.md` に書く。ログや読んだファイルの全文は会話に貼らない。
+
+## 細則（触る前に読む）
+
+- `src/**/*.{ts,tsx,css}`・`index.html`・`vite.config.ts`・`tsconfig*.json`・`.oxlintrc.json` → `.claude/rules/coding.md`
+- `src/**/*.{ts,tsx}`・`vite.config.ts`・`public/**`・`.gitignore` → `.claude/rules/security.md`
+- 上記のコード・設定と `package.json`（版が訓練データより新しい）→ `.claude/rules/stack.md`

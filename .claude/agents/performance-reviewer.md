@@ -2,6 +2,7 @@
 name: performance-reviewer
 description: パフォーマンスレビュアー。アニメーションのフレームレート・音声の再生遅延・バンドルサイズ・再レンダリングを検査する。描画/再生の負荷に影響する変更のレビューに使う。read-only。
 tools: Read, Grep, Glob, Bash
+disallowedTools: Agent  # ネスト禁止（tools を広げても効くように明示。委譲はメイン＝PM だけ）
 model: sonnet           # 読んで指摘する役は sonnet で足りる（並列で数が出るので単価が効く）
 effort: medium
 maxTurns: 20
